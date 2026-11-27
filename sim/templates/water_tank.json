@@ -1,0 +1,44 @@
+{
+  "enabled": true,
+  "rules": [
+    {
+      "id": "tank_sim",
+      "name": "수위·온도 탱크 동역학",
+      "type": "state",
+      "positionVar": "level",
+      "vars": {
+        "level": { "init": 20, "min": 0, "max": 100, "dev": "D10" },
+        "temp": { "init": 25, "min": 20, "max": 120, "dev": "D11" }
+      },
+      "update": {
+        "level": "level + (Y0 * 18 - Y1 * 14) * dt",
+        "temp": "temp + (Y2 * (level > 10 ? 15 : 0) - 2.5) * dt"
+      },
+      "outputs": [
+        { "dev": "X0", "expr": "level <= 15" },
+        { "dev": "X1", "expr": "level >= 85" },
+        { "dev": "X2", "expr": "temp >= 80" }
+      ]
+    }
+  ],
+  "visual": {
+    "width": 760,
+    "height": 260,
+    "title": "수위·온도 탱크 설비",
+    "widgets": [
+      { "type": "pump", "x": 50, "y": 140, "w": 52, "h": 52, "dev": "Y0", "label": "급수펌프" },
+      { "type": "pipe", "x1": 105, "y1": 166, "x2": 220, "y2": 166, "activeDev": "Y0", "label": "급수관" },
+      { "type": "tank", "x": 220, "y": 44, "w": 160, "h": 170, "ruleId": "tank_sim", "stateVar": "level", "valueDev": "D10", "unit": "%", "label": "메인 탱크" },
+      { "type": "heater", "x": 248, "y": 166, "w": 104, "h": 32, "dev": "Y2", "valueDev": "D11", "unit": "℃", "label": "히터" },
+      { "type": "pipe", "x1": 380, "y1": 190, "x2": 500, "y2": 190, "activeDev": "Y1", "label": "배수관" },
+      { "type": "valve", "x": 500, "y": 168, "w": 46, "h": 44, "dev": "Y1", "label": "배수밸브" },
+      { "type": "sensor", "x": 405, "y": 60, "dev": "X1", "label": "상한(85%)" },
+      { "type": "sensor", "x": 405, "y": 130, "dev": "X0", "label": "하한(15%)" },
+      { "type": "sensor", "x": 405, "y": 95, "dev": "X2", "label": "고온(80℃)" },
+      { "type": "gauge", "x": 575, "y": 48, "w": 160, "h": 54, "ruleId": "tank_sim", "stateVar": "temp", "valueDev": "D11", "min": 20, "max": 120, "unit": "℃", "color": "#ef4444", "label": "수온" },
+      { "type": "lamp", "x": 595, "y": 128, "dev": "Y0", "color": "#38bdf8", "label": "급수" },
+      { "type": "lamp", "x": 655, "y": 128, "dev": "Y1", "color": "#f59e0b", "label": "배수" },
+      { "type": "lamp", "x": 715, "y": 128, "dev": "Y2", "color": "#ef4444", "label": "가열" }
+    ]
+  }
+}

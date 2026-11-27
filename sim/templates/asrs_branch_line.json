@@ -1,0 +1,229 @@
+{
+  "enabled": true,
+  "responders": [
+    {
+      "id": "rfid_handshake_mock",
+      "name": "RFID 리더 가상응답",
+      "when": "X1",
+      "mode": "rising",
+      "delayMs": 120,
+      "writes": [
+        { "dev": "D22", "expr": "D22 + 1" },
+        { "dev": "D23", "val": 0 }
+      ]
+    },
+    {
+      "id": "fork_r_limit",
+      "name": "포크 완료 센서 모의",
+      "when": "Y2",
+      "mode": "level",
+      "delayMs": 150,
+      "resetOnFalse": true,
+      "writes": [
+        { "dev": "X6", "val": 1 }
+      ]
+    }
+  ],
+  "controls": [
+    { "type": "pushbutton", "label": "▶ 자동 운전", "dev": "X0", "pulseMs": 200, "color": "success" },
+    { "type": "toggle", "label": "🔥 과열 격리 모드", "dev": "M10", "color": "danger" },
+    {
+      "type": "spawn",
+      "label": "🔋 4S 팩 투입",
+      "trackId": "in_main",
+      "color": "info",
+      "item": { "label": "4S", "color": "#38bdf8", "attrs": { "cellType": 4, "retestCount": 0, "autoId": true } }
+    },
+    {
+      "type": "spawn",
+      "label": "🔋 6S 팩 투입",
+      "trackId": "in_main",
+      "color": "primary",
+      "item": { "label": "6S", "color": "#a855f7", "attrs": { "cellType": 6, "retestCount": 0, "autoId": true } }
+    },
+    { "type": "number", "label": "목표 슬롯", "dev": "D10", "min": 0, "max": 24, "defaultVal": 1 },
+    {
+      "type": "selector",
+      "label": "출고 판정",
+      "dev": "D12",
+      "options": [
+        { "label": "양품", "val": 1 },
+        { "label": "재검", "val": 2 },
+        { "label": "불량", "val": 3 }
+      ]
+    },
+    {
+      "type": "action",
+      "label": "⚠️ R05 과열 주입",
+      "color": "warning",
+      "writes": [
+        { "dev": "M10", "val": 1 },
+        { "dev": "D54", "val": 2 }
+      ]
+    },
+    { "type": "clear_items", "label": "♻️ 라인 초기화" }
+  ],
+  "flow": {
+    "title": "다방향 분기 · AS/RS 24슬롯 랙 · 폐루프 재검사 순환 물류라인 (v2.1 템플릿)",
+    "tracks": [
+      {
+        "id": "in_main",
+        "name": "입고 메인라인",
+        "x1": 40,
+        "y1": 150,
+        "x2": 320,
+        "y2": 150,
+        "runExpr": "Y0",
+        "speed": 70,
+        "sensors": [
+          { "id": "rfid_in", "name": "RFID", "dev": "X1", "at": 0.35, "width": 0.1 }
+        ],
+        "stations": [
+          {
+            "id": "rfid_reader",
+            "name": "RFID 리더",
+            "dev": "X1",
+            "at": 0.35,
+            "width": 0.12,
+            "writeWords": { "D20": "item.packId", "D21": "item.cellType" }
+          }
+        ],
+        "branches": [
+          { "at": 0.68, "when": "M10", "to": "quarantine_dn", "toPos": 0, "label": "과열격리" }
+        ],
+        "defaultTo": "crane_pickup"
+      },
+      {
+        "id": "quarantine_dn",
+        "name": "과열 격리 슈트",
+        "x1": 230,
+        "y1": 150,
+        "x2": 230,
+        "y2": 300,
+        "runExpr": "Y0 || M10",
+        "speed": 65,
+        "sink": "과열격리"
+      },
+      {
+        "id": "crane_pickup",
+        "name": "크레인 픽업대",
+        "x1": 320,
+        "y1": 150,
+        "x2": 395,
+        "y2": 150,
+        "runExpr": "Y0",
+        "speed": 70,
+        "sensors": [
+          { "id": "pick_ready", "name": "픽업대기", "dev": "X2", "at": 0.85, "width": 0.25 }
+        ]
+      },
+      {
+        "id": "out_main",
+        "name": "출고 · 동일 검사라인",
+        "x1": 745,
+        "y1": 180,
+        "x2": 995,
+        "y2": 180,
+        "runExpr": "Y3",
+        "speed": 70,
+        "stations": [
+          {
+            "id": "inspect_st",
+            "name": "검사판정",
+            "dev": "X5",
+            "at": 0.35,
+            "width": 0.14,
+            "readAttrs": { "grade": "D12" },
+            "colorByAttr": { "attr": "grade", "map": { "1": "#10b981", "2": "#f59e0b", "3": "#ef4444" } },
+            "badgeByAttr": { "attr": "grade", "map": { "1": "OK", "2": "RET", "3": "NG" } }
+          }
+        ],
+        "branches": [
+          {
+            "at": 0.72,
+            "when": "item.grade == 2 && item.retestCount < 1",
+            "to": "retest_up",
+            "toPos": 0,
+            "setAttrs": { "retestCount": "item.retestCount + 1" },
+            "setBadge": "2차",
+            "label": "재검순환"
+          },
+          {
+            "at": 0.72,
+            "when": "item.grade == 3 || (item.grade == 2 && item.retestCount >= 1)",
+            "to": "ng_dn",
+            "toPos": 0,
+            "label": "NG배출"
+          }
+        ],
+        "sink": "양품출하"
+      },
+      {
+        "id": "retest_up",
+        "name": "재검사 복귀 루프 (동일 검사기 재진입)",
+        "points": [[925, 180], [925, 78], [765, 78], [765, 180]],
+        "runExpr": "Y3",
+        "speed": 75,
+        "defaultTo": "out_main",
+        "defaultToPos": 0.08
+      },
+      {
+        "id": "ng_dn",
+        "name": "NG 배출 슈트",
+        "x1": 925,
+        "y1": 180,
+        "x2": 925,
+        "y2": 300,
+        "runExpr": "Y3",
+        "speed": 65,
+        "sink": "NG불량"
+      }
+    ],
+    "racks": [
+      {
+        "id": "rack_main",
+        "name": "24슬롯 에이징 랙",
+        "x": 420,
+        "y": 55,
+        "cols": 6,
+        "rows": 4,
+        "cellW": 46,
+        "cellH": 34,
+        "gap": 4,
+        "idBaseDev": "D30",
+        "statusBaseDev": "D50"
+      }
+    ],
+    "movers": [
+      {
+        "id": "crane_a",
+        "name": "스태커 크레인",
+        "rackId": "rack_main",
+        "targetSlotDev": "D10",
+        "pickExpr": "Y1",
+        "placeExpr": "Y2",
+        "pickupTrackId": "crane_pickup",
+        "dropoffTrackId": "out_main",
+        "arrivedDev": "X3",
+        "holdingDev": "X4",
+        "speedPx": 180,
+        "waypoints": {
+          "99": { "x": 745, "y": 180 }
+        }
+      }
+    ]
+  },
+  "visual": {
+    "width": 1040,
+    "height": 420,
+    "title": "다방향 분기 · 24슬롯 랙 · 동일 검사기 폐루프 순환라인",
+    "widgets": [
+      { "type": "lamp", "x": 45, "y": 32, "dev": "Y0", "color": "#10b981", "label": "입고구동" },
+      { "type": "lamp", "x": 125, "y": 32, "dev": "M10", "color": "#ef4444", "label": "과열알람" },
+      { "type": "lamp", "x": 205, "y": 32, "dev": "Y3", "color": "#38bdf8", "label": "출고구동" },
+      { "type": "lamp", "x": 285, "y": 32, "dev": "X6", "color": "#a855f7", "label": "포크완료" },
+      { "type": "gauge", "x": 45, "y": 345, "w": 150, "h": 54, "valueDev": "D20", "min": 1000, "max": 1100, "label": "RFID PackID" },
+      { "type": "gauge", "x": 215, "y": 345, "w": 150, "h": 54, "valueDev": "D22", "min": 0, "max": 50, "label": "RFID 응답카운터" }
+    ]
+  }
+}

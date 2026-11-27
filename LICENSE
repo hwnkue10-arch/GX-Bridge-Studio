@@ -1,0 +1,39 @@
+Proprietary License — All Rights Reserved
+
+Copyright (c) 2026 hwnkue10-arch. All Rights Reserved.
+
+This software and its source code ("Software") are made publicly viewable for
+personal study, evaluation, and reference only.
+
+Without prior written permission from the copyright holder (hwnkue10-arch),
+you may NOT:
+1. Use the Software, in whole or in part, for any commercial purpose;
+2. Redistribute, publish, sublicense, sell, or otherwise share the Software
+   or any copies thereof; or
+3. Modify, adapt, or distribute derivative works based on the Software.
+
+Third-party libraries and components included or referenced in this repository
+(e.g., Three.js, jolt-physics, ChromaDB, etc.) remain subject to their
+respective open-source licenses.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+[한국어 요약 (참고용)]
+Copyright (c) 2026 hwnkue10-arch. All Rights Reserved.
+
+본 소프트웨어 및 소스 코드는 개인 학습·평가·열람 목적으로만 공개됩니다.
+저작권자(hwnkue10-arch)의 사전 서면 허가 없이 다음 행위는 금지됩니다:
+1. 전체 또는 일부의 상업적 이용
+2. 복제본의 재배포, 재게시, 재라이선스 부여, 판매 및 외부 공유
+3. 소스 코드의 수정 및 파생물(2차 저작물) 배포
+
+저장소 내 서드파티 라이브러리(Three.js, jolt-physics 등)는 각 프로젝트의
+고유 라이선스를 따릅니다.

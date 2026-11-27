@@ -1,0 +1,38 @@
+{
+  "enabled": true,
+  "rules": [
+    {
+      "id": "gate_bar",
+      "name": "진입 차단기",
+      "type": "cylinder",
+      "triggerDev": "Y3",
+      "delayMs": 600,
+      "offSensorDev": "X1",
+      "onSensorDev": "X2"
+    },
+    {
+      "id": "car_pass",
+      "name": "차량 통과 센서",
+      "type": "logic",
+      "expr": "X0 && Y3 && X2",
+      "outDev": "X3",
+      "delayMs": 400
+    }
+  ],
+  "visual": {
+    "width": 720,
+    "height": 240,
+    "title": "교차로 신호등 & 주차 차단기",
+    "widgets": [
+      { "type": "frame", "x": 30, "y": 36, "w": 160, "h": 176, "label": "신호등" },
+      { "type": "lamp", "x": 96, "y": 70, "dev": "Y0", "color": "#ef4444", "label": "적색(Y0)" },
+      { "type": "lamp", "x": 96, "y": 118, "dev": "Y1", "color": "#f59e0b", "label": "황색(Y1)" },
+      { "type": "lamp", "x": 96, "y": 166, "dev": "Y2", "color": "#10b981", "label": "녹색(Y2)" },
+      { "type": "gate", "x": 240, "y": 60, "w": 220, "h": 120, "ruleId": "gate_bar", "dev": "Y3", "label": "차단바(Y3)" },
+      { "type": "sensor", "x": 500, "y": 64, "dev": "X0", "label": "차량 진입(X0)" },
+      { "type": "sensor", "x": 500, "y": 100, "dev": "X2", "label": "열림 완료(X2)" },
+      { "type": "sensor", "x": 500, "y": 136, "dev": "X1", "label": "닫힘 완료(X1)" },
+      { "type": "sensor", "x": 500, "y": 172, "dev": "X3", "label": "통과 감지(X3)" }
+    ]
+  }
+}

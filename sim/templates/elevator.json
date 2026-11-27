@@ -1,0 +1,48 @@
+{
+  "enabled": true,
+  "rules": [
+    {
+      "id": "lift",
+      "name": "3층 리프트 승강",
+      "type": "state",
+      "positionVar": "height",
+      "vars": {
+        "height": { "init": 0, "min": 0, "max": 100, "dev": "D10" }
+      },
+      "update": {
+        "height": "height + (Y0 && !Y1 ? 35 : (Y1 && !Y0 ? -35 : 0)) * dt"
+      },
+      "outputs": [
+        { "dev": "X0", "expr": "height <= 2" },
+        { "dev": "X1", "expr": "height >= 47 && height <= 53" },
+        { "dev": "X2", "expr": "height >= 98" }
+      ]
+    },
+    {
+      "id": "door",
+      "name": "승강장 도어",
+      "type": "cylinder",
+      "triggerDev": "Y2",
+      "delayMs": 400,
+      "offSensorDev": "X3",
+      "onSensorDev": "X4"
+    }
+  ],
+  "visual": {
+    "width": 720,
+    "height": 260,
+    "title": "3층 엘리베이터 / 리프트",
+    "widgets": [
+      { "type": "elevator", "x": 110, "y": 36, "w": 110, "h": 196, "ruleId": "lift", "stateVar": "height", "valueDev": "D10", "floors": ["1F", "2F", "3F"], "label": "리프트" },
+      { "type": "cylinder", "x": 270, "y": 54, "w": 150, "h": 48, "ruleId": "door", "label": "도어 개폐(Y2)" },
+      { "type": "gauge", "x": 270, "y": 130, "w": 170, "h": 54, "ruleId": "lift", "stateVar": "height", "valueDev": "D10", "min": 0, "max": 100, "unit": "%", "label": "현재 높이" },
+      { "type": "sensor", "x": 480, "y": 54, "dev": "X2", "label": "3F 센서" },
+      { "type": "sensor", "x": 480, "y": 88, "dev": "X1", "label": "2F 센서" },
+      { "type": "sensor", "x": 480, "y": 122, "dev": "X0", "label": "1F 센서" },
+      { "type": "sensor", "x": 480, "y": 156, "dev": "X4", "label": "도어 열림" },
+      { "type": "lamp", "x": 620, "y": 60, "dev": "Y0", "color": "#38bdf8", "label": "상승" },
+      { "type": "lamp", "x": 620, "y": 118, "dev": "Y1", "color": "#f59e0b", "label": "하강" },
+      { "type": "lamp", "x": 620, "y": 176, "dev": "Y2", "color": "#10b981", "label": "도어" }
+    ]
+  }
+}

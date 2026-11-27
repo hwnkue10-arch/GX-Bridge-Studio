@@ -1,0 +1,72 @@
+{
+  "enabled": true,
+  "rules": [
+    {
+      "id": "gantry",
+      "name": "2축 갠트리 이송",
+      "type": "state",
+      "positionVar": "x",
+      "vars": {
+        "x": { "init": 0, "min": 0, "max": 100, "dev": "D10" },
+        "z": { "init": 0, "min": 0, "max": 100, "dev": "D11" }
+      },
+      "update": {
+        "x": "x + (Y0 && !Y1 ? 45 : (Y1 && !Y0 ? -45 : 0)) * dt",
+        "z": "z + (Y2 && !Y3 ? 60 : (Y3 && !Y2 ? -60 : 0)) * dt"
+      },
+      "outputs": [
+        { "dev": "X0", "expr": "x <= 2" },
+        { "dev": "X1", "expr": "x >= 98" },
+        { "dev": "X2", "expr": "z <= 2" },
+        { "dev": "X3", "expr": "z >= 98" }
+      ]
+    },
+    {
+      "id": "gripper",
+      "name": "공압 그리퍼",
+      "type": "cylinder",
+      "triggerDev": "Y4",
+      "delayMs": 200,
+      "offSensorDev": "X4",
+      "onSensorDev": "X5"
+    }
+  ],
+  "visual": {
+    "width": 760,
+    "height": 260,
+    "title": "2축 픽앤플레이스 갠트리",
+    "widgets": [
+      { "type": "frame", "x": 24, "y": 32, "w": 460, "h": 204, "label": "작업 영역" },
+      { "type": "sensor", "x": 520, "y": 46, "dev": "X0", "label": "X 원점" },
+      { "type": "sensor", "x": 520, "y": 76, "dev": "X1", "label": "X 우단" },
+      { "type": "sensor", "x": 520, "y": 106, "dev": "X2", "label": "Z 상단" },
+      { "type": "sensor", "x": 520, "y": 136, "dev": "X3", "label": "Z 하단" },
+      { "type": "sensor", "x": 520, "y": 166, "dev": "X5", "label": "파지 완료" },
+      { "type": "lamp", "x": 665, "y": 58, "dev": "Y0", "color": "#38bdf8", "label": "X+" },
+      { "type": "lamp", "x": 715, "y": 58, "dev": "Y1", "color": "#f59e0b", "label": "X-" },
+      { "type": "lamp", "x": 665, "y": 116, "dev": "Y2", "color": "#38bdf8", "label": "Z-" },
+      { "type": "lamp", "x": 715, "y": 116, "dev": "Y4", "color": "#10b981", "label": "그립" }
+    ],
+    "shapes": [
+      { "tag": "rect", "x": 55, "y": 58, "w": 395, "h": 8, "rx": 3, "fill": "#334155", "stroke": "#64748b" },
+      { "tag": "rect", "x": 60, "y": 196, "w": 64, "h": 18, "rx": 3, "fill": "#1e293b", "stroke": "#38bdf8" },
+      { "tag": "rect", "x": 360, "y": 196, "w": 64, "h": 18, "rx": 3, "fill": "#1e293b", "stroke": "#10b981" },
+      {
+        "tag": "group",
+        "bind": { "tx": { "ruleId": "gantry", "stateVar": "x", "from": 0, "to": 300 } },
+        "children": [
+          { "tag": "rect", "x": 80, "y": 52, "w": 28, "h": 20, "rx": 3, "fill": "#0ea5e9", "stroke": "#e2e8f0" },
+          {
+            "tag": "group",
+            "bind": { "ty": { "ruleId": "gantry", "stateVar": "z", "from": 0, "to": 100 } },
+            "children": [
+              { "tag": "rect", "x": 91, "y": 72, "w": 6, "h": 34, "fill": "#cbd5e1", "stroke": "none" },
+              { "tag": "rect", "x": 82, "y": 98, "w": 24, "h": 12, "rx": 2, "fill": "#f59e0b", "stroke": "#fef08a", "bind": { "fillDev": { "dev": "Y4", "on": "#10b981", "off": "#f59e0b" } } },
+              { "tag": "rect", "x": 85, "y": 110, "w": 18, "h": 12, "rx": 2, "fill": "#94a3b8", "stroke": "#e2e8f0", "bind": { "visibleDev": "Y4" } }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

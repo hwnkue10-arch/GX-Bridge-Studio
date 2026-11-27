@@ -1,0 +1,86 @@
+[
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 1,
+    "c": 0,
+    "t": "[MC / MCR] Master Control Set and Reset (마스터 컨트롤 / 구간 제어 / 일괄 오프 / 네스트 N0~N7)\nSyntax:\n  LD <condition>\n  MC N<nest> <bit_device>   (e.g., MC N0 M10)\n  ... controlled rungs ...\n  MCR N<nest>               (unconditional, directly on left power rail)\nNest range: N0 to N7 (up to 8 nested levels).\nExecution steps: MC = 3 steps, MCR = 2 steps.\nStrict Nesting Rules:\n  - Always nest in ascending order (N0 -> N1 -> N2) and close in reverse descending order (MCR N2 -> MCR N1 -> MCR N0).\n  - Never overlap/cross nest levels or reuse the same nest number inside an active MC block.\n  - Always close all open MC blocks with MCR before FEND or END.\nBehavior when MC condition is OFF:\n  - Non-retentive OUT coils (Y, M, L) inside the MC~MCR zone are forced OFF.\n  - Standard timers (T) reset current value to 0 and turn coil/contact OFF.\n  - SET, RST, retentive timers (ST), counters (C), and word devices (D, W, R) HOLD their previous values because instructions inside the OFF MC block are not executed as energized.\n  - Unlike CJ (Conditional Jump), MC explicitly turns OFF normal OUT coils and resets normal timers inside the zone.\nExample:\n  LD X0\n  MC N0 M10\n  LD X1\n  OUT Y0\n  LD X2\n  MC N1 M11\n  LD X3\n  OUT Y1\n  MCR N1\n  MCR N0\n  END"
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 2,
+    "c": 0,
+    "t": "[CJ / CJP / SCJ / JMP / GOEND] Conditional Jump & 1-Scan Delayed Jump (조건 점프 / 분기 / 건너뛰기 / 포인터)\nSyntax:\n  LD <condition>\n  CJ P<n>       (or CJP P<n> for rising-edge pulse, JMP P<n>, JMPP P<n>)\n  SCJ P<n>      (1-scan delayed jump: executes rungs once on the scan condition turns ON, jumps from the NEXT scan while condition remains ON)\n  GOEND         (conditional jump directly to END / FEND)\nTarget pointer:\n  P0 to P4095 (placed on left rail on its own line `P10` or prefix `P10 LD X4`).\nExecution steps: CJ / CJP / SCJ / JMP = 2 steps, GOEND = 1 step.\nKey Differences vs MC/MCR:\n  - When CJ jumps over rungs between CJ and target P<n>, the skipped instructions are NOT scanned at all.\n  - Therefore, OUT coils and timers (T) inside the skipped area HOLD their previous ON/OFF state and values (they do NOT automatically turn OFF like MC/MCR!).\n  - Forward jump skips code; backward jump is allowed carefully (watch scan watchdog timer).\n  - SCJ (Scan Conditional Jump) delays the jump by 1 scan: when input turns ON, the scan runs through normally on scan 1 (allowing one-shot cleanup/initialization inside the block), and from scan 2 onward jumps to P<n> as long as input stays ON. When input turns OFF, SCJ resets.\nExample:\n  LD X2\n  CJ P10\n  LD X3\n  OUT Y1\n  P10\n  LD X4\n  SCJ P11\n  LD SM400\n  OUT Y2\n  P11\n  END"
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 3,
+    "c": 0,
+    "t": "[CALL / CALLP / ECALL / FEND / SRET / RET / IRET] Subroutine Call, Main End, and Interrupts (서브루틴 호출 / 메인 종료 / 복귀)\nSyntax:\n  LD <condition>\n  CALL P<n>     (or CALLP P<n> rising-edge call, ECALL P<n>)\n  ...\n  FEND          (unconditional main scan termination; separates main program from subroutines/interrupts)\n  P<n>          (subroutine entry pointer)\n  ... subroutine logic ...\n  SRET          (unconditional return from subroutine; RET also supported as alias)\n  END\nInterrupts:\n  EI            (enable interrupts)\n  DI            (disable interrupts)\n  I<n>          (interrupt pointer I0~I255 after FEND)\n  IRET          (unconditional return from interrupt routine)\nExecution steps: CALL / CALLP = 2 steps, FEND / SRET / RET / IRET / EI / DI = 1 step.\nRules:\n  - All subroutine pointers (P<n>) called by CALL must be located AFTER FEND and BEFORE END.\n  - FEND must be unconditional (no preceding LD contact on the FEND rung) and all MC/FOR blocks must be closed before FEND.\n  - Subroutine nesting is supported up to 16 levels deep.\n  - SRET must end every subroutine so control returns to the instruction immediately following CALL.\nExample:\n  LD X0\n  CALL P20\n  LD SM400\n  OUT Y3\n  FEND\n  P20\n  LD SM400\n  OUT Y5\n  SRET\n  END"
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 4,
+    "c": 0,
+    "t": "[FOR / NEXT / BREAK / BREAKP] Loop Control & Conditional Loop Exit (반복문 / 루프 / 강제 탈출)\nSyntax:\n  FOR <count>       (unconditional on left rail; K<n> constant or D/W word device, e.g., FOR K5 or FOR D10)\n  ... loop body (may use Z0 index register incremented each iteration) ...\n  LD <exit_cond>    (optional early break)\n  BREAK D<rem> P<n> (or BREAK P<n>, BREAKP D<rem> P<n>)\n  NEXT              (unconditional on left rail; decrements loop counter and jumps back to FOR)\nExecution steps: FOR = 2 steps, NEXT = 1 step, BREAK = 2~3 steps.\nRules:\n  - FOR and NEXT are unconditional instructions and MUST NOT have preceding LD/AND/OR contacts on the same rung.\n  - Every FOR must have a matching NEXT. Nesting up to 5~8 levels is supported.\n  - If FOR count <= 0, the loop body is skipped completely to the matching NEXT.\n  - BREAK conditionally exits the innermost active FOR..NEXT loop, optionally saves remaining iteration count to D<rem>, and jumps to pointer P<n> (usually placed right after NEXT).\n  - Inside loops, avoid heavy scan counts that exceed watchdog timer (SD201).\nExample:\n  MOV K0 Z0\n  FOR K4\n  LD SM400\n  MOV D10Z0 D20Z0\n  INC Z0\n  NEXT\n  END"
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 5,
+    "c": 0,
+    "t": "[Pointers & Nest Labels] P0~P4095, I0~I255, N0~N7 Control Operands (포인터 / 인터럽트 포인터 / 마스터 컨트롤 네스트 번호)\n- P0 ~ P4095: Jump/Subroutine pointer labels used as targets of CJ, CJP, SCJ, JMP, CALL, CALLP, BREAK.\n  Placed on the left power rail in Ladder, either on its own line (`P10`) or prefixing a rung (`P10 LD X0`).\n  In GX Works2 Program IL CSV, a pointer appears in the Command column (`명령`) with no device operand and optional PI statement (`PI 스테이트먼트`) in col 5.\n- I0 ~ I255: Interrupt pointer labels (e.g., I28~I31 fixed-scan interrupt, I0~I15 input interrupt) ended by IRET.\n- N0 ~ N7: Master Control nest numbers used ONLY with MC (e.g., `MC N0 M10`) and MCR (`MCR N0`).\n  CRITICAL: P<n>, I<n>, and N<0-7> are QCPU control-flow operands — they are NOT user symbolic labels and MUST NOT be allocated to M100/D100 or registered in globalLabels/localLabels."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 6,
+    "c": 0,
+    "t": "[Contacts & Logic Stack] LD, LDI, AND, ANI, OR, ORI, LDP, LDF, ANDP, ANDF, ORP, ORF, ORB, ANB, INV, MEP, MEF, MPS, MRD, MPP\n- Basic Contacts (1 step): LD (a접점 start), LDI (b접점 start), AND (series a), ANI (series b), OR (parallel a), ORI (parallel b).\n- Edge/Pulse Contacts (2 steps): LDP / ANDP / ORP (rising edge ↑ OFF->ON for 1 scan), LDF / ANDF / ORF (falling edge ↓ ON->OFF for 1 scan).\n- Block Combine (1 step): ORB (OR two LD blocks in parallel), ANB (AND two OR-blocks in series).\n- Operation Result Edge / Inversion (1 step): INV (invert current rung power), MEP (rising edge of preceding logic result), MEF (falling edge of preceding logic result).\n- Multi-branch Output Stack (1 step each): MPS (push rung result onto stack), MRD (read top of stack for middle branch), MPP (pop top of stack for last branch). Always close every MPS with a matching MPP.\nNote: NEVER write `AND NOT X1` in GX Works2 IL; always write `ANI X1`."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 7,
+    "c": 0,
+    "t": "[Coils, Timers, Counters, Latch & Pulse Outputs] OUT, OUTH, SET, RST, PLS, PLF, FF, ALT, T, ST, C\n- OUT <bit>: Energizes Y, M, L, F, B while rung is ON (1 step). Avoid duplicate OUT coils on the same device across active SCAN rungs (double coil / 이중 코일).\n- SET <bit> / RST <bit>: Latch ON / unlatch OFF when rung is ON (1 step). Safe for multi-place state transitions.\n- PLS <bit> / PLF <bit>: Turns <bit> ON for 1 scan on rising/falling edge of rung condition (2 steps).\n- ALT <bit> / ALTP <bit> / FF <bit>: Toggles <bit> state (use ALTP for 1-shot toggle on rising edge).\n- Timers (4 steps): `OUT T0 K30` (100ms standard timer; K30 = 3.0s). `OUTH T0 K30` (10ms high-speed timer). `OUT ST0 K30` (retentive accumulating timer — preserves elapsed value when input goes OFF; reset with `RST ST0`).\n- Counters (4 steps): `OUT C0 K5` (up-counter increments on OFF->ON transitions of input; contact C0 turns ON at >= K5; reset with `RST C0`)."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 8,
+    "c": 0,
+    "t": "[Compare Contacts & Instructions] LD=, AND>=, OR<>, LDD>, CMP, DCMP, ZCP, DZCP (비교 접점 / 비교 명령)\n- Inline 16-bit Compare Contacts (3 steps, occupy 3 ladder columns):\n  Operators: `=`, `<>`, `>`, `>=`, `<`, `<=` prefixed with `LD`, `AND`, or `OR`.\n  Syntax: `LD= D0 K1`, `AND>= D10 K100`, `OR<> D2 D3`.\n- Inline 32-bit Double-Word Compare Contacts (5 steps):\n  Prefix with `D`: `LDD= D0 K100000`, `ANDD>= D10 D20`, `ORD< D30 K0` (uses D0+D1, D10+D11, etc.).\n- Output Compare Instructions:\n  `CMP S1 S2 D` (sets D=1 if S1>S2, D+1=1 if S1=S2, D+2=1 if S1<S2; occupies 3 consecutive bit devices).\n  `ZCP S1 S2 S D` (zone compare S against range [S1, S2] into 3 consecutive bit devices D..D+2)."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 9,
+    "c": 0,
+    "t": "[Data Transfer & Block Reset] MOV, MOVP, DMOV, EMOV, BMOV, FMOV, CML, XCH, ZRST, BKRST (데이터 전송 / 일괄 리셋)\n- MOV S D / MOVP S D: Copy 16-bit word S to D (MOVP executes once on rising edge).\n- DMOV S D / DMOVP S D: Copy 32-bit double word (D0+D1 -> D10+D11).\n- EMOV S D: Copy 32-bit IEEE 754 floating-point real value.\n- BMOV S D n: Block copy n words from S..S+n-1 to D..D+n-1.\n- FMOV S D n: Fill n consecutive words D..D+n-1 with constant/word S.\n- BKRST D n: Block reset n consecutive bit devices starting at D (e.g., `BKRST M10 K8` resets M10..M17). Supported directly on QCPU!\n- ZRST D1 D2: Zone reset bit or word devices from D1 through D2 (e.g., `ZRST M0 M19`).\n- XCH D1 D2: Exchange two 16-bit words; SWAP D: swap upper/lower bytes of 16-bit word."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 10,
+    "c": 0,
+    "t": "[Arithmetic, Increment & Bit Shift] ADD, SUB, MUL, DIV, INC, DEC, SFTL, SFTR, ROL, ROR, WAND, WOR, WXOR\n- 16-bit Arithmetic (2-arg or 3-arg): `ADD S1 S2 D` (`+ S1 D` adds S1 to D), `SUB S1 S2 D` (`- S1 D`), `MUL S1 S2 D` (32-bit result D..D+1), `DIV S1 S2 D` (quotient D, remainder D+1). Append `P` for one-shot (`ADDP`, `SUBP`).\n- 32-bit Arithmetic: `DADD`, `DSUB`, `DMUL`, `DDIV` (or `D+`, `D-`, `D*`, `D/`).\n- Floating-point Arithmetic: `EADD`, `ESUB`, `EMUL`, `EDIV`, `FLT` (int->float), `INT` (float->int), `ESQR`.\n- Increment/Decrement: `INC D` / `INCP D` (+1), `DEC D` / `DECP D` (-1). Always prefer `INCP`/`DECP` when counting events per edge so it does not increment every scan!\n- Bit Shift & Rotate: `SFTL S D n1 n2` (shift bit array D of length n1 left by n2 bits from source S), `SFTR S D n1 n2`, `ROL D n`, `ROR D n`.\n- Bitwise Logic: `WAND S1 S2 D`, `WOR S1 S2 D`, `WXOR S1 S2 D`."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 11,
+    "c": 0,
+    "t": "[QCPU Special Relays & Registers] SM400~SM415, SD0, SD200~SD215 (특수 릴레이 / 특수 레지스터 / 클럭 / 에러코드)\n- SM400: Always ON (상시 ON) — used for unconditional MOV/math/subroutine logic.\n- SM401: Always OFF (상시 OFF).\n- SM402: ON for 1 scan only at RUN start (초기 펄스 / Initial Pulse ON after RUN).\n- SM403: OFF for 1 scan only at RUN start.\n- Clock Pulse Relays (Duty 50%):\n  SM409 = 0.01s, SM410 = 0.1s, SM411 = 0.2s, SM412 = 1.0s (0.5s ON / 0.5s OFF), SM413 = 2.0s, SM414 = 2n-second clock (SD414), SM415 = 2n-ms clock.\n- Error & Diagnostic Registers:\n  SM0 = Self-diagnostic error flag (ON when any CPU error occurs).\n  SD0 = Latest self-diagnostic error code (BCD/hex error number; check SD0 when troubleshooting CPU STOP/ERROR).\n  SD5~SD15 = Detailed error information / step number.\n  SD200 = CPU switch status, SD201 = Watchdog timer setting, SD520 = Current scan time (ms), SD524 = Max scan time (ms)."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 12,
+    "c": 0,
+    "t": "[Intelligent Module Access & Index Registers] FROM, TO, U0\\G, Z0~Z19 (버퍼메모리 / 인덱스 레지스터)\n- Direct Intelligent Module Buffer Memory Access (QCPU):\n  `MOV U0\\G11 D10` reads buffer memory address 11 (decimal) from module at head I/O address X/Y0 (`U0`) into D10.\n  `MOV D20 U1\\G0` writes D20 to buffer memory address 0 of module at head address 10h (`U1`).\n  Alternatively `FROM H0 K11 D10 K1` and `TO H1 K0 D20 K1`.\n  Common modules: Q64AD (A/D input, head X/Y0 -> U0\\G0 enable, U0\\G11..14 CH1..4 digital value), Q64DA (D/A output), QD75P/QD75D/QD75M (Positioning module), QJ71C24N / QJ71E71-100 / QJ61BT11N (CC-Link).\n- Index Registers (Z0~Z19): Offset device address at runtime, e.g., `MOV D100Z0 D200` accesses `D(100 + Z0)`."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 13,
+    "c": 0,
+    "t": "[GX-Bridge Studio FB Call & POU Structure] Function Block (FB), Multi-POU, and GX Works2 CSV Format\n- POU Execution Types: INITIAL (1-time init), SCAN (every scan), FIXED (periodic fixed scan), STANDBY, FB (Function Block definition).\n- Function Block Definition (`pou/FB_<NAME>.il`, execType `FB`):\n  Uses local labels (`localLabels`) for IN/OUT pins (e.g., `in_start`, `LMT_B`, `LMT_F`, `out_cy`), written as standard IL ending with `END` (no `FB`/`ENDFB` wrapper inside definition).\n- Function Block Call inside SCAN/INITIAL POU:\n  FB CY_1\n    IN B:in_start(start) <- LD X0, AND M0\n    IN B:LMT_B(리미트B) <- LD X2\n    IN B:LMT_F(리미트F) <- LD X3\n    OUT out_cy:B(실린더) -> OUT Y21\n  ENDFB\n- GX Works2 Program IL CSV Format: Tab-delimited (`\\t`), UTF-16LE with BOM, 7 columns (`스텝 번호`, `행 간 스테이트먼트`, `명령`, `I/O(디바이스)`, `공백란`, `PI 스테이트먼트`, `노트`). Pointer labels (`P0`, `I0`) sit in the Command column (`명령`) with optional PI statement in col 5."
+  },
+  {
+    "s": "MELSEC-Q_Programming_Ref",
+    "p": 14,
+    "c": 0,
+    "t": "[Self-Holding & Interlock Design Pattern] 자기유지 / 인터록 / 이중 코일 방지 (QCPU Best Practices)\n- Standard Self-Holding (Latch) Circuit:\n  LD X0      ; Start pushbutton (NO)\n  OR Y0      ; Self-holding seal-in contact\n  ANI X1     ; Stop / E-Stop (NC logic: stops when X1 turns ON)\n  OUT Y0     ; Output coil\n- Mutual Interlock (Forward / Reverse Motor):\n  LD X10\n  OR Y10\n  ANI X12    ; Stop\n  ANI Y11    ; Interlock against Reverse Y11\n  OUT Y10    ; Forward\n  LD X11\n  OR Y11\n  ANI X12    ; Stop\n  ANI Y10    ; Interlock against Forward Y10\n  OUT Y11    ; Reverse\n- Double Coil Avoidance (이중 코일 방지):\n  Never write `OUT Y0` in two places in active SCAN rungs (the last scanned rung overwrites earlier ones). Instead combine conditions with OR/ORB, or use `SET`/`RST` for multi-step state control, or isolate mutually exclusive modes using `MC`/`MCR` or `CJ`/`P`."
+  }
+]

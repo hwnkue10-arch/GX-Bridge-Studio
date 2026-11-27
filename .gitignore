@@ -1,0 +1,29 @@
+# .NET build artifacts
+bin/
+obj/
+.vs/
+*.user
+
+# Python virtual environment & cache
+.venv/
+__pycache__/
+*.py[cod]
+
+# Secrets & local environment
+.env
+rag/.env
+
+# Runtime workspace / exported CSV outputs
+exports/
+projects/
+attachments/
+
+# Personal helper & IDE settings
+logout_agy.bat
+.vscode/
+
+# Excluded copyrighted manuals & generated RAG vector DBs
+공식문서/
+rag_db/chroma.sqlite3
+rag_db/manual_corpus.json.gz
+rag_db/*/

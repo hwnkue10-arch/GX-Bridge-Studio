@@ -1,0 +1,37 @@
+{
+  "enabled": true,
+  "rules": [
+    { "id": "cyl1_supply", "name": "공급 실린더", "type": "cylinder", "triggerDev": "Y20", "revTriggerDev": "Y21", "delayMs": 450, "offSensorDev": "X0", "onSensorDev": "X1" },
+    { "id": "cyl2_drill", "name": "가공 드릴 실린더", "type": "cylinder", "triggerDev": "Y22", "delayMs": 500, "offSensorDev": "X2", "onSensorDev": "X3" },
+    { "id": "cyl3_transfer", "name": "송출 실린더", "type": "cylinder", "triggerDev": "Y23", "delayMs": 450, "offSensorDev": "X4", "onSensorDev": "X5" },
+    { "id": "cyl4_eject", "name": "배출 실린더", "type": "cylinder", "triggerDev": "Y24", "delayMs": 400, "offSensorDev": "X6", "onSensorDev": "X7" }
+  ],
+  "process": {
+    "stations": [
+      { "id": "mag1", "type": "magazine", "name": "매거진", "sensorDev": "X8", "feedRuleId": "cyl1_supply", "targetStationId": "drill1", "initialQueue": ["metal", "nonmetal", "metal"], "autoRefill": true },
+      { "id": "drill1", "type": "processor", "name": "가공드릴", "cylinderRuleId": "cyl2_drill", "motorDev": "Y25", "requiredMs": 500, "warnWithoutMotor": true, "transferRuleId": "cyl3_transfer", "targetConveyorId": "conv_main" }
+    ],
+    "conveyors": [
+      {
+        "id": "conv_main",
+        "name": "분류 컨베이어",
+        "motorDev": "Y26",
+        "speedPerSec": 42,
+        "endBinName": "비금속함",
+        "sensors": [
+          { "id": "s2", "name": "진입", "dev": "X9", "pos": 12, "width": 18, "filter": "any" },
+          { "id": "s3", "name": "비금속", "dev": "XA", "pos": 34, "width": 16, "filter": "nonmetal" },
+          { "id": "s4", "name": "금속", "dev": "XB", "pos": 52, "width": 18, "filter": "metal" }
+        ],
+        "ejectors": [
+          { "id": "ej_metal", "name": "금속배출", "ruleId": "cyl4_eject", "pos": 55, "width": 34, "binName": "금속함" }
+        ]
+      }
+    ],
+    "lamps": [
+      { "dev": "Y27", "name": "적색", "color": "#ef4444" },
+      { "dev": "Y28", "name": "황색", "color": "#f59e0b" },
+      { "dev": "Y29", "name": "녹색", "color": "#10b981" }
+    ]
+  }
+}
