@@ -1333,6 +1333,276 @@ async function main() {
     });
   }
 
+  // Cross-POU semantic & Factory I/O polarity checks
+  const semanticWarnings = [];
+  const ioSpecNcSet = new Set();
+  const ioSpecNoSet = new Set();
+  const ioSpecAllDevs = new Set();
+  if (fs.existsSync(ioSpecJsonPath)) {
+    try {
+      const ioSpecObj = JSON.parse(readUtf8NoBom(ioSpecJsonPath));
+      for (const t of (Array.isArray(ioSpecObj?.tags) ? ioSpecObj.tags : [])) {
+        const d = String(t?.device || '').trim().toUpperCase();
+        if (!d) continue;
+        ioSpecAllDevs.add(d);
+        const c = String(t.contact || t.polarity || '').toUpperCase();
+        if (c === 'NC') ioSpecNcSet.add(d);
+        else if (c === 'NO') ioSpecNoSet.add(d);
+      }
+    } catch {}
+  }
+
+  const modbusMapPath = path.join(projectDir, 'sim', 'modbus_map.json');
+  const factoryIoScenePath = path.join(projectDir, 'sim', 'factoryio_scene.json');
+  let modbusEntries = [];
+  if (fs.existsSync(modbusMapPath)) {
+    try {
+      const mRaw = JSON.parse(readUtf8NoBom(modbusMapPath));
+      modbusEntries = Array.isArray(mRaw) ? mRaw : (Array.isArray(mRaw?.mapping) ? mRaw.mapping : (Array.isArray(mRaw?.items) ? mRaw.items : []));
+      for (const m of modbusEntries) {
+        const d = String(m?.device || '').trim().toUpperCase();
+        const pol = String(m?.polarity || '').trim().toUpperCase();
+        if (d && pol === 'NC') ioSpecNcSet.add(d);
+        else if (d && pol === 'NO') ioSpecNoSet.add(d);
+      }
+    } catch {}
+  }
+
+  let fioSceneData = null;
+  if (fs.existsSync(factoryIoScenePath)) {
+    try {
+      fioSceneData = JSON.parse(readUtf8NoBom(factoryIoScenePath));
+    } catch {}
+  } else {
+    try {
+      const scanDirs = [path.join(projectDir, 'sim'), projectDir];
+      let foundFioPath = '';
+      for (const sd of scanDirs) {
+        if (!fs.existsSync(sd)) continue;
+        const hit = fs.readdirSync(sd).find(f => f.toLowerCase().endsWith('.factoryio'));
+        if (hit) { foundFioPath = path.join(sd, hit); break; }
+      }
+      if (foundFioPath) {
+        const xmlText = readUtf8NoBom(foundFioPath);
+        const keyMap = new Map();
+        const objMatches = xmlText.matchAll(/<Object\b[\s\S]*?<\/Object>/gi);
+        for (const om of objMatches) {
+          const block = om[0];
+          const pfMatch = block.match(/<Proxy\b[^>]*PrefabName="([^"]+)"/i);
+          const prefab = pfMatch ? pfMatch[1] : '';
+          let pol = '';
+          if (/RetroreflectivePhotoelectric|ThroughBeamPhotoelectric|EmergencyStop|StopPushButton/i.test(prefab)) pol = 'NC';
+          else if (/Diffuse|Inductive|Capacitive|StartPushButton|ResetPushButton|VisionSensor/i.test(prefab)) pol = 'NO';
+          for (const ioM of block.matchAll(/<(BinaryInput|BinaryOutput|IntInput|IntOutput|FloatInput|FloatOutput|AnalogueInput|AnalogueOutput)\b([^>]*)>/gi)) {
+            const attrs = ioM[2] || '';
+            const km = attrs.match(/\bKey="([^"]+)"/i);
+            const nm = attrs.match(/\bName="([^"]+)"/i);
+            if (km) keyMap.set(km[1], { prefab, name: nm ? nm[1] : '', polarity: pol });
+          }
+        }
+        const bindings = [];
+        let bestBlock = null;
+        let bestScore = -1;
+        for (const dm of xmlText.matchAll(/<(ModbusTCPServer|ModbusTCPClient)\b[\s\S]*?<\/\1>/gi)) {
+          const blk = dm[0];
+          const keyCnt = (blk.match(/PointIOKey="/gi) || []).length;
+          const prio = /^<ModbusTCPServer/i.test(blk) ? 100000 : 0;
+          if (keyCnt > 0 && prio + keyCnt > bestScore) {
+            bestScore = prio + keyCnt;
+            bestBlock = blk;
+          }
+        }
+        if (bestBlock) {
+          for (const bm of bestBlock.matchAll(/<(BitInput|DiscreteInput|BitOutput|Coil|NumericInput|InputRegister|NumericOutput|HoldingRegister)(\d+)\b[^>]*PointIOKey="([^"]+)"/gi)) {
+            const tagKind = bm[1].toLowerCase();
+            const addr = Number(bm[2]);
+            const meta = keyMap.get(bm[3]);
+            const rawName = meta ? String(meta.name || '').trim() : '';
+            const dev = /^(?:[XYBWMRLDF]|SM|SD|SB|SW|ZR|TS|TC|CS|CC|TN|CN)\d+[A-F0-9]*$/i.test(rawName) ? rawName.toUpperCase() : '';
+            const area = (tagKind === 'bitinput' || tagKind === 'discreteinput') ? 'discrete_input'
+              : (tagKind === 'bitoutput' || tagKind === 'coil') ? 'coil'
+              : (tagKind === 'numericinput' || tagKind === 'inputregister') ? 'input_reg'
+              : 'holding_reg';
+            bindings.push({ driverTag: `${bm[1]}${addr}`, area, address: addr, device: dev, polarity: meta ? meta.polarity : '' });
+          }
+        }
+        if (bindings.length > 0) fioSceneData = { fileName: path.basename(foundFioPath), bindings };
+      }
+    } catch {}
+  }
+  if (fioSceneData) {
+    for (const b of (Array.isArray(fioSceneData?.bindings) ? fioSceneData.bindings : [])) {
+      const d = String(b?.device || '').trim().toUpperCase();
+      const pol = String(b?.polarity || '').trim().toUpperCase();
+      if (d && pol === 'NC') ioSpecNcSet.add(d);
+      else if (d && pol === 'NO') ioSpecNoSet.add(d);
+    }
+  }
+
+  const xUsageByDev = new Map();
+  for (const layer of layers) {
+    if (layer.execType === 'FB' || layer.execType === 'STANDBY') continue;
+    const lines = String(layer.ilCode || '').split(/\r?\n/);
+    for (const raw of lines) {
+      const semi = raw.indexOf(';');
+      const instr = (semi >= 0 ? raw.slice(0, semi) : raw).replace(/^\[|\]$/g, '').trim();
+      if (!instr || /^(;\*|\/\/|;|\*)/.test(raw.trim())) continue;
+      const parts = instr.split(/\s+/);
+      const op = (parts[0] || '').toUpperCase();
+      if (!/^(LD|AND|OR)(I|P|F)?$/.test(op) || parts.length < 2) continue;
+      const resolvedDev = String(resolveFn(parts[1], layer) || '').trim().toUpperCase();
+      if (!/^X[0-9A-F]+$/.test(resolvedDev)) continue;
+      let rec = xUsageByDev.get(resolvedDev);
+      if (!rec) { rec = new Map(); xUsageByDev.set(resolvedDev, rec); }
+      let pRec = rec.get(layer.name);
+      if (!pRec) { pRec = { no: 0, nc: 0, rise: 0, fall: 0 }; rec.set(layer.name, pRec); }
+      if (op.endsWith('P')) pRec.rise++;
+      else if (op.endsWith('F')) pRec.fall++;
+      else if (op.endsWith('I')) pRec.nc++;
+      else pRec.no++;
+    }
+  }
+
+  for (const [dev, pouMap] of xUsageByDev.entries()) {
+    const riseOnlyPous = [];
+    const fallOnlyPous = [];
+    const noOnlyPous = [];
+    for (const [pName, st] of pouMap.entries()) {
+      if (st.rise > 0 && st.fall === 0 && st.nc === 0) riseOnlyPous.push(pName);
+      if (st.fall > 0 && st.rise === 0 && st.no === 0) fallOnlyPous.push(pName);
+      if (st.no > 0 && st.nc === 0 && st.rise === 0 && st.fall === 0) noOnlyPous.push(pName);
+    }
+    if (ioSpecNcSet.has(dev) && riseOnlyPous.length > 0) {
+      semanticWarnings.push(`입력 '${dev}'는 NC(B접점: 평소1/감지0)인데 ${riseOnlyPous.join(', ')}에서 상승엣지(LDP/ANDP)만 사용되었습니다 (도착 감지는 LDF/ANDF 또는 LDI/ANI인지 확인).`);
+    }
+    if (ioSpecNoSet.has(dev) && fallOnlyPous.length > 0) {
+      semanticWarnings.push(`입력 '${dev}'는 NO(A접점: 평소0/감지1)인데 ${fallOnlyPous.join(', ')}에서 하강엣지(LDF/ANDF)만 사용되었습니다 (도착 감지는 LDP/ANDP 또는 LD/AND인지 확인).`);
+    }
+    if (fallOnlyPous.length > 0 && (riseOnlyPous.length > 0 || noOnlyPous.length > 0)) {
+      const otherPous = [...riseOnlyPous, ...noOnlyPous];
+      semanticWarnings.push(`입력 '${dev}'의 접점 극성이 POU 간 혼용되었습니다: [${fallOnlyPous.join(', ')}]=LDF/ANDF(하강) vs [${otherPous.join(', ')}]=LD/AND/LDP.`);
+    }
+  }
+
+  const contractAllSet = new Set();
+  for (const d of ioSpecNcSet) {
+    if (/^(?:[XYMDWRB][0-9A-F]+)$/.test(d)) contractAllSet.add(d);
+  }
+  for (const d of ioSpecAllDevs) {
+    if (/^(?:[XYMDWRB][0-9A-F]+)$/.test(d)) contractAllSet.add(d);
+  }
+
+  const modbusAddrOwner = new Map();
+  const modbusDevAddrs = new Map();
+  const addressConflicts = [];
+  for (const m of modbusEntries) {
+    const d = String(m?.device || '').trim().toUpperCase();
+    const area = String(m?.area || '').trim().toLowerCase();
+    const addr = Number(m?.address);
+    if (!d || !area || !Number.isInteger(addr) || addr < 0) continue;
+    if (/^(?:[XYMDWRB][0-9A-F]+)$/.test(d)) contractAllSet.add(d);
+    const addrKey = `${area}:${addr}`;
+    if (!modbusAddrOwner.has(addrKey)) modbusAddrOwner.set(addrKey, new Set());
+    modbusAddrOwner.get(addrKey).add(d);
+    if (!modbusDevAddrs.has(d)) modbusDevAddrs.set(d, []);
+    modbusDevAddrs.get(d).push(addrKey);
+  }
+  for (const [addrKey, devSet] of modbusAddrOwner.entries()) {
+    if (devSet.size > 1) {
+      addressConflicts.push(`${addrKey} -> [${Array.from(devSet).join(', ')}]`);
+    }
+  }
+  if (addressConflicts.length > 0) {
+    semanticWarnings.push(`sim/modbus_map.json 동일 (area, address) 충돌 (${addressConflicts.length}건): ${addressConflicts.slice(0, 6).join(' | ')}`);
+  }
+
+  const usedAllDevsSet = new Set();
+  const usedXySet = new Set();
+  for (const layer of layers) {
+    const lines = String(layer.ilCode || '').split(/\r?\n/);
+    for (const raw of lines) {
+      const semi = raw.indexOf(';');
+      const instr = (semi >= 0 ? raw.slice(0, semi) : raw).replace(/^\[|\]$/g, '').trim();
+      if (!instr || /^(;\*|\/\/|;|\*)/.test(raw.trim())) continue;
+      for (const tok of instr.split(/[\s,()]+/)) {
+        const resTok = String(resolveFn(tok, layer) || '').trim().toUpperCase();
+        if (/^(?:[XYMDWRB][0-9A-F]+)$/.test(resTok)) {
+          usedAllDevsSet.add(resTok);
+          if (/^[XY][0-9A-F]+$/.test(resTok)) usedXySet.add(resTok);
+        }
+      }
+    }
+  }
+
+  if (contractAllSet.size > 0) {
+    const missingFromPou = Array.from(contractAllSet).filter(d => !usedAllDevsSet.has(d));
+    if (missingFromPou.length > 0) {
+      const xyMissing = missingFromPou.filter(d => /^[XY]/.test(d));
+      const dmMissing = missingFromPou.filter(d => /^[DMWRB]/.test(d));
+      if (xyMissing.length > 0) {
+        const head = xyMissing.slice(0, 15).join(', ');
+        const suffix = xyMissing.length > 15 ? ` 외 ${xyMissing.length - 15}개` : '';
+        semanticWarnings.push(`sim/io_spec 또는 sim/modbus_map에 정의되었으나 어떤 POU에서도 미사용된 물리 I/O (${xyMissing.length}개): ${head}${suffix}`);
+      }
+      if (dmMissing.length > 0) {
+        const head = dmMissing.slice(0, 15).join(', ');
+        const suffix = dmMissing.length > 15 ? ` 외 ${dmMissing.length - 15}개` : '';
+        semanticWarnings.push(`sim/modbus_map(또는 io_spec)에 정의된 D/M 레지스터 중 POU 미사용 항목 (${dmMissing.length}개): ${head}${suffix}`);
+      }
+    }
+  }
+
+  if (modbusEntries.length > 0) {
+    const unmappedPouXy = Array.from(usedXySet).filter(d => !modbusDevAddrs.has(d));
+    if (unmappedPouXy.length > 0) {
+      const head = unmappedPouXy.slice(0, 15).join(', ');
+      const suffix = unmappedPouXy.length > 15 ? ` 외 ${unmappedPouXy.length - 15}개` : '';
+      semanticWarnings.push(`POU에서 사용 중이나 sim/modbus_map.json에 누락된 물리 I/O (${unmappedPouXy.length}개): ${head}${suffix}`);
+    }
+    const fioAllDevs = new Set(
+      (Array.isArray(fioSceneData?.bindings) ? fioSceneData.bindings : [])
+        .map(b => String(b?.device || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+    const pouUsedSceneDmMissing = Array.from(usedAllDevsSet).filter(d => /^[DM]/.test(d) && (fioAllDevs.has(d) || ioSpecAllDevs.has(d)) && !modbusDevAddrs.has(d));
+    if (pouUsedSceneDmMissing.length > 0) {
+      semanticWarnings.push(`POU와 Factory I/O(또는 io_spec) 양쪽에 존재하나 sim/modbus_map.json에 누락된 D/M 디바이스 (${pouUsedSceneDmMissing.length}개): ${pouUsedSceneDmMissing.slice(0, 12).join(', ')}`);
+    }
+  }
+
+  let modbusDiagnostics = null;
+  if (fioSceneData) {
+    const sceneBindings = Array.isArray(fioSceneData.bindings) ? fioSceneData.bindings : [];
+    const plcBound = sceneBindings.filter(b => Boolean(String(b?.device || '').trim()));
+    const missingSceneTags = [];
+    for (const b of plcBound) {
+      const d = String(b.device).trim().toUpperCase();
+      const area = String(b.area || '').trim().toLowerCase();
+      const addr = Number(b.address);
+      const ownerSet = modbusAddrOwner.get(`${area}:${addr}`);
+      if (!ownerSet || !ownerSet.has(d)) {
+        missingSceneTags.push(`${b.driverTag || `${area}:${addr}`}:${d}`);
+      }
+    }
+    if (missingSceneTags.length > 0) {
+      semanticWarnings.push(`.factoryio 씬(${fioSceneData.fileName || 'scene'}) 대비 sim/modbus_map.json 누락 포인트 (${missingSceneTags.length}/${plcBound.length}개): ${missingSceneTags.slice(0, 12).join(', ')}`);
+    }
+    modbusDiagnostics = {
+      sceneFile: fioSceneData.fileName || '',
+      totalDriverBindings: sceneBindings.length,
+      plcBoundCount: plcBound.length,
+      mappedCount: modbusEntries.length,
+      missingFromModbusMap: missingSceneTags,
+      addressConflicts,
+      multiBindDevices: Array.from(modbusDevAddrs.entries()).filter(([, a]) => a.length > 1).map(([d, a]) => `${d}(${a.length})`)
+    };
+  }
+
+  if (fs.existsSync(modbusMapPath) && /Q02/i.test(String(project.plcType || ''))) {
+    semanticWarnings.push(`sim/modbus_map.json(Factory I/O/Modbus 연동)이 있으나 project.plcType='${project.plcType}'입니다. GX2/MX OPC 이더넷 연동 시 QCPU (Q mode) Q03UDE 권장.`);
+  }
+  totalWarnings += semanticWarnings.length;
+
   let plantData = { enabled: true, rules: [], process: null, visual: null, controls: null, flow: null, responders: null, faultRules: null, safetyDevices: null, stations: null, ioRoles: null, meta: null };
   let plantLoadError = null;
   if (!ladderOnly && fs.existsSync(plantJsonPath)) {
@@ -1396,6 +1666,45 @@ async function main() {
       scenarioLoadError = 'sim/scenario.json parse error: ' + err.message;
       totalErrors++;
     }
+  }
+
+  let hmiReport = null;
+  const hmiJsonPath = path.join(projectDir, 'sim', 'hmi.json');
+  if (fs.existsSync(hmiJsonPath)) {
+    const hmiWarnings = [];
+    let pageCount = 0;
+    let widgetCount = 0;
+    let loadErr = null;
+    try {
+      const hmiParsed = JSON.parse(readUtf8NoBom(hmiJsonPath));
+      if (!hmiParsed || typeof hmiParsed !== 'object' || !Array.isArray(hmiParsed.pages)) {
+        hmiWarnings.push('sim/hmi.json 최상위에 pages 배열이 필요합니다.');
+      } else {
+        pageCount = hmiParsed.pages.length;
+        const validTypes = new Set(['alarm_banner', 'button', 'lamp', 'numeric', 'gauge', 'bar', 'rack_grid', 'multi_state', 'section', 'text']);
+        for (const [pi, pg] of hmiParsed.pages.entries()) {
+          if (!pg || typeof pg !== 'object' || !Array.isArray(pg.widgets)) {
+            hmiWarnings.push(`sim/hmi.json pages[${pi}]에 widgets 배열이 없습니다.`);
+            continue;
+          }
+          for (const [wi, w] of pg.widgets.entries()) {
+            widgetCount++;
+            const wt = String(w?.type || '').toLowerCase();
+            if (!validTypes.has(wt)) {
+              hmiWarnings.push(`sim/hmi.json pages[${pi}].widgets[${wi}] 알 수 없는 type '${w?.type || ''}'.`);
+            }
+            if (w?.dev && !/^(?:[XYMLBRDF]|SM|SD|SB|SW|ZR|TS|TC|CS|CC|TN|CN|[TC])\d+[A-F0-9]*$/i.test(String(w.dev).trim())) {
+              hmiWarnings.push(`sim/hmi.json pages[${pi}].widgets[${wi}] 잘못된 디바이스 토큰 '${w.dev}'.`);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      loadErr = 'sim/hmi.json parse error: ' + err.message;
+      totalErrors++;
+    }
+    totalWarnings += hmiWarnings.length;
+    hmiReport = { exists: true, pageCount, widgetCount, error: loadErr, warnings: hmiWarnings };
   }
 
   const getLayerIl = (l) => (l && typeof l.ilCode === 'string' ? l.ilCode : 'END');
@@ -1606,6 +1915,8 @@ async function main() {
       scenarioPassed: scenarioReport ? scenarioReport.passed : null
     },
     pous: pouReports,
+    semanticWarnings,
+    ...(modbusDiagnostics ? { modbusDiagnostics } : {}),
     plant: {
       enabled: engine.plantEnabled,
       ruleCount: engine.plantRules.length,
@@ -1619,6 +1930,7 @@ async function main() {
       report: plantReport
     },
     scenario: scenarioReport || (scenarioLoadError ? { passed: false, error: scenarioLoadError } : null),
+    ...(hmiReport ? { hmi: hmiReport } : {}),
     ...(marginTest ? { marginTest } : {}),
     ...(determinismReport ? { determinism: determinismReport } : {}),
     ...(feedback ? { feedback } : {})

@@ -1912,6 +1912,181 @@
     .sim-modbus-pill input:focus {
       border-color: #38bdf8;
     }
+    /* GT Designer / GP-Pro EX style Universal HMI Panel */
+    .hmi-panel {
+      background: linear-gradient(180deg, #0b1220 0%, #060a14 100%);
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: inset 0 1px 0 rgba(148,163,184,0.08);
+    }
+    .hmi-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .hmi-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.01em;
+    }
+    .hmi-page-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .hmi-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .hmi-widget {
+      background: #0f172a;
+      border: 1px solid #263248;
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+      min-height: 54px;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .hmi-btn {
+      cursor: pointer;
+      user-select: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-weight: 700;
+      color: #e2e8f0;
+      border-width: 1.5px;
+    }
+    .hmi-btn:hover { filter: brightness(1.12); }
+    .hmi-btn:active, .hmi-btn.on { transform: translateY(1px); }
+    .hmi-btn.on.tone-success { background: rgba(16,185,129,0.28); border-color: #10b981; color: #a7f3d0; box-shadow: 0 0 12px rgba(16,185,129,0.25); }
+    .hmi-btn.on.tone-danger { background: rgba(239,68,68,0.28); border-color: #ef4444; color: #fecaca; box-shadow: 0 0 12px rgba(239,68,68,0.28); }
+    .hmi-btn.on.tone-warning { background: rgba(245,158,11,0.28); border-color: #f59e0b; color: #fde68a; box-shadow: 0 0 12px rgba(245,158,11,0.25); }
+    .hmi-btn.on.tone-primary, .hmi-btn.on.tone-info { background: rgba(56,189,248,0.26); border-color: #38bdf8; color: #bae6fd; box-shadow: 0 0 12px rgba(56,189,248,0.25); }
+    .hmi-lamp {
+      flex-direction: row;
+      align-items: center;
+      gap: 9px;
+      min-height: 46px;
+    }
+    .hmi-lamp-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #1e293b;
+      border: 2px solid #475569;
+      flex-shrink: 0;
+    }
+    .hmi-lamp.on .hmi-lamp-dot {
+      background: var(--lamp-color, #22c55e);
+      border-color: #fff;
+      box-shadow: 0 0 10px var(--lamp-color, #22c55e);
+    }
+    .hmi-num-val {
+      font-family: Consolas, monospace;
+      font-size: 16px;
+      font-weight: 800;
+      color: #7dd3fc;
+    }
+    .hmi-num.writable { cursor: pointer; border-style: dashed; }
+    .hmi-num.writable:hover { border-color: #38bdf8; background: #13203a; }
+    .hmi-gauge-bar {
+      width: 100%;
+      height: 8px;
+      background: #060a14;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .hmi-gauge-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #0284c7, #34d399);
+      transition: width 0.12s linear;
+    }
+    .hmi-alarm {
+      padding: 7px 11px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid #14532d;
+      background: rgba(20,83,45,0.28);
+      color: #86efac;
+      min-height: auto;
+    }
+    .hmi-alarm.active {
+      border-color: #dc2626;
+      background: rgba(153,27,27,0.38);
+      color: #fecaca;
+    }
+    .hmi-section {
+      min-height: auto;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid #1e293b;
+      border-radius: 0;
+      padding: 6px 2px 3px 2px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+    .hmi-rack-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+    .hmi-rack-grid {
+      display: grid;
+      gap: 4px;
+    }
+    .hmi-rack-cell {
+      padding: 5px 4px;
+      border-radius: 5px;
+      border: 1px solid #334155;
+      background: #090f1d;
+      color: #64748b;
+      font-family: Consolas, monospace;
+      font-size: 10px;
+      line-height: 1.25;
+      text-align: center;
+      user-select: none;
+    }
+    .hmi-rack-cell.clickable { cursor: pointer; }
+    .hmi-rack-cell.clickable:hover { border-color: #38bdf8; }
+    .hmi-rack-cell.occ { background: rgba(37,99,235,0.28); border-color: #3b82f6; color: #bfdbfe; }
+    .hmi-rack-cell.fever { background: rgba(220,38,38,0.34); border-color: #ef4444; color: #fecaca; font-weight: 700; }
+    .hmi-rack-cell.locked { background: rgba(217,119,6,0.34); border-color: #f59e0b; color: #fde68a; font-weight: 700; }
+    .hmi-multistate-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+    }
     .sim-pou-strip {
       padding: 6px 14px;
       background: #0f172a;
@@ -2575,8 +2750,8 @@
       <button class="btn btn-outline" id="btn-import-all-folder" style="padding:5px 10px; font-size:11.5px;" title="전체 POU·코멘트·라벨이 담긴 폴더(project.json 또는 GX2 CSV/IL 폴더)를 한 번에 불러옵니다">
         📂 전체 폴더 불러오기
       </button>
-      <button class="btn btn-success" id="btn-export-all-folder" style="padding:5px 11px; font-size:11.5px; font-weight:700;" title="전체 POU CSV·디바이스 코멘트·라벨·프로젝트 파일을 선택한 폴더(미지원 시 exports/)로 일괄 내보내기">
-        📦 전체 폴더 내보내기
+      <button class="btn btn-success" id="btn-export-all-folder" style="padding:5px 11px; font-size:11.5px; font-weight:700;" title="GX Works2 가져오기용 CSV(<POU>_PROGRAM_IL.csv · DEVICE_COMMENT.csv)만 선택한 폴더(미지원 시 exports/)로 내보내기">
+        📦 GX2 CSV 내보내기
       </button>
       <button class="btn btn-amber" id="btn-toggle-ai-chat" style="padding:5px 11px; font-size:11.5px; font-weight:700;" title="vibe-bot 스타일 AI 챗봇 패널 열기/닫기 (파일 첨부 및 전체 POU 연동)">
         🤖 AI 챗봇
@@ -2626,7 +2801,14 @@ END"></textarea>
           <span style="width:1px; height:16px; background:#334155; margin:0 2px;"></span>
           <input type="file" id="csv-import-file-input" accept=".csv,.tsv,.txt,.il" hidden />
           <button class="btn btn-outline" id="btn-import-csv" style="padding:3px 9px; font-size:11px;" title="현재 POU에 GX Works2 프로그램/코멘트/라벨 CSV·IL 파일을 불러옵니다">📂 CSV 불러오기</button>
-          <button class="btn btn-success" id="btn-export-csv" style="padding:3px 9px; font-size:11px; font-weight:700;" title="현재 POU의 GX Works2 공식 포맷(프로그램 IL UTF-16LE / 디바이스 코멘트 / 라벨) CSV 내보내기">💾 GX2 CSV 내보내기</button>
+          <select id="plc-cpu-type-select" title="GX Works2 CSV 및 project.json에 기록될 PLC CPU 기종 선택 (Factory I/O·MX OPC는 Q03UDE 권장)" style="padding:3px 7px; font-size:11px; background:#0f172a; color:#e2e8f0; border:1px solid #475569; border-radius:6px; font-weight:600;">
+            <option value="QCPU (Q mode) Q03UDE" selected>QCPU Q03UDE (이더넷/OPC)</option>
+            <option value="QCPU (Q mode) Q02/Q02H">QCPU Q02/Q02H</option>
+            <option value="QCPU (Q mode) Q04UDEH">QCPU Q04UDEH</option>
+            <option value="QCPU (Q mode) Q06UDEH">QCPU Q06UDEH</option>
+            <option value="QCPU (Q mode) Q00/Q01">QCPU Q00/Q01</option>
+          </select>
+          <button class="btn btn-success" id="btn-export-csv" style="padding:3px 9px; font-size:11px; font-weight:700;" title="현재 POU의 GX Works2 공식 포맷(프로그램 IL UTF-16LE / 디바이스 코멘트 / 라벨) CSV 내보내기">💾 현재 POU CSV</button>
           <button class="btn btn-success" id="btn-workspace-verify" style="padding:3px 8px; font-size:11px; font-weight:700;" title="전체 POU 문법 및 가상설비 시나리오를 헤드리스 시뮬레이터로 검증합니다">🧪 전체 검증</button>
         </div>
       </div>
@@ -2989,6 +3171,7 @@ END"></textarea>
                   <div class="sim-view-switch" id="sim-plant-view-switch" role="group" aria-label="가상 설비 뷰 모드">
                     <button type="button" class="btn btn-outline sim-view-btn" id="btn-sim-view-2d" data-plant-view-mode="2d">📐 2D SCADA</button>
                     <button type="button" class="btn btn-primary sim-view-btn" id="btn-sim-view-3d" data-plant-view-mode="3d">🧊 3D 뷰어</button>
+                    <button type="button" class="btn btn-outline sim-view-btn" id="btn-sim-view-hmi" data-plant-view-mode="hmi">🖥️ HMI 화면</button>
                   </div>
                   <span id="sim-jolt-physics-badge" style="padding:2px 7px; font-size:10.5px; font-family:Consolas,monospace; background:#090f1d; border:1px solid #334155; border-radius:6px; color:#38bdf8;" title="Open-Industry-Project 기반 내장 Jolt WASM 강체 물리 엔진 상태">⚡ Jolt 물리: 초기화중</span>
                   <label style="display:inline-flex; align-items:center; gap:4px; font-size:11px; color:#cbd5e1; cursor:pointer; user-select:none;" title="컨베이어 벨트 시각 이동 애니메이션 켜기/끄기">
@@ -2997,7 +3180,7 @@ END"></textarea>
                   </label>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                  <div id="sim-plant-legacy-wp-bar" style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <div id="sim-plant-legacy-wp-bar" style="display:none; align-items:center; gap:6px; flex-wrap:wrap;">
                     <button type="button" class="btn btn-outline" id="btn-sim-plant-spawn-metal" style="padding:3px 9px; font-size:11px;">+ 🔩 금속 투입</button>
                     <button type="button" class="btn btn-outline" id="btn-sim-plant-spawn-nonmetal" style="padding:3px 9px; font-size:11px;">+ 📦 비금속 투입</button>
                     <button type="button" class="btn btn-outline" id="btn-sim-plant-auto-refill" style="padding:3px 9px; font-size:11px;">🔁 자동보충: OFF</button>
@@ -3025,6 +3208,7 @@ END"></textarea>
                   </div>
                 </div>
                 <div id="sim-plant-svg-wrap" style="padding:8px; background:#080d1a; min-height:220px; overflow-x:auto;"></div>
+                <div id="sim-plant-hmi-wrap" style="display:none; padding:10px; background:#070d19; min-height:340px;"></div>
               </div>
               <div id="sim-plant-operator-bar" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:7px 10px; background:#0f172a; border-top:1px solid #1e293b; font-size:11px;"></div>
             </div>
@@ -3217,6 +3401,7 @@ END"></textarea>
         <button class="ai-chip" data-ai-quick="전체 POU 회로를 검토해서 인터록/오류 위험이나 누락된 안전 조건이 있는지 설명해줘.">🐛 전체 POU 점검</button>
         <button class="ai-chip" data-ai-quick="현재 회로의 모든 디바이스에 실무형 한국어 코멘트(; 코멘트)와 구간 제목(;* [제목])을 달아서 수정해줘.">💬 코멘트 달기</button>
         <button class="ai-chip" data-ai-quick="현재 프로젝트의 전체 POU 래더와 디바이스 코멘트를 분석해 맞춤형 조작반(controls)·외부 통신/Modbus/RFID/포크센서 자동응답(responders)·2D/3D 가상 설비(flow/rules/visual, 닫힌 재검사 루프·비겹침 배치) 및 사람 조작 버튼과 설비 센서를 분리한 ioRoles({&quot;operator&quot;:[...],&quot;sensor&quot;:[...]})가 포함된 sim/plant.json 및 sim/scenario.json과 sim/PLANT_GUIDE.md를 생성하고 검증까지 완료해줘.">🏭 가상설비 생성</button>
+        <button class="ai-chip" data-ai-quick="현재 프로젝트의 전체 POU 래더·코멘트·sim/modbus_map.json을 분석해서 GT Designer/GP-Pro 스타일의 다중 페이지 범용 HMI 화면(sim/hmi.json — 메인 운전·창고 랙/발열 LOCK 맵(rack_grid)·수동 조작·알람/카운터 페이지, button/lamp/numeric/gauge/alarm_banner/rack_grid/multi_state 위젯)을 생성해줘. 내장 PLC와 Factory I/O Modbus 연동 모두에서 동작하도록 실제 X/Y/M/D 디바이스에 바인딩해줘.">🖥️ HMI 화면 생성</button>
       </div>
 
       <div class="ai-chat-messages" id="ai-chat-messages">
@@ -3409,6 +3594,16 @@ END"></textarea>
         <div id="ai-setting-rag-status" style="font-size:11px; color:#7dd3fc;">RAG DB 상태 확인 중...</div>
       </div>
 
+      <div class="form-group" style="margin-bottom:10px; padding:8px 10px; border-radius:6px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.3);">
+        <label style="display:flex; align-items:center; gap:7px; margin:0; cursor:pointer; font-weight:600; color:#fcd34d; font-size:12px;">
+          <input type="checkbox" id="ai-setting-allow-core-edits">
+          🛠️ 개발자 모드: 브릿지 핵심 파일(`Program.cs` · UI 전체) 직접 수정 허용
+        </label>
+        <div style="font-size:11px; color:#94a3b8; margin-top:4px; line-height:1.4;">
+          기본(OFF) 상태에서도 UI·시뮬레이터 수정을 요청하면 프런트엔드 파일 수정은 허용(구문 오류 시 자동 복구)되며, 켜면 `Program.cs` 포함 브릿지 전체 개조가 허용됩니다.
+        </div>
+      </div>
+
       <div class="form-group">
         <label>작업 제한 시간 (초)</label>
         <input type="number" class="form-control" id="ai-setting-timeout" min="30" max="1200" value="300">
@@ -3468,13 +3663,20 @@ D1903&#9;합계"></textarea>
       <div class="modal-title">🔌 외부 연동 설정 (Factory I/O · GX Works2 / 실기 PLC)</div>
 
       <div style="padding:10px; border:1px solid #1e293b; border-radius:6px; background:#090f1d; margin-bottom:10px;">
-        <div style="font-size:12px; font-weight:700; color:#7dd3fc; margin-bottom:6px;">🌐 1. Factory I/O = Modbus TCP/IP Server 연동 (표준 방식)</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+          <span style="font-size:12px; font-weight:700; color:#7dd3fc;">🌐 1. Factory I/O = Modbus TCP/IP Server 연동 (표준 방식)</span>
+          <div style="display:flex; gap:5px;">
+            <button type="button" class="btn btn-outline" id="btn-sim-fio-sync-map" style="padding:2px 8px; font-size:10.5px; border-color:#38bdf8; color:#7dd3fc;" title="현재 프로젝트 또는 최근 첨부된 .factoryio XML에서 modbus_map.json과 설비 비교를 다시 계산합니다.">🔄 .factoryio 자동 매핑</button>
+            <button type="button" class="btn btn-ghost" id="btn-sim-fio-clear-scene" style="padding:2px 7px; font-size:10.5px; color:#94a3b8;" title="현재 프로젝트에서 .factoryio 씬 연결 정보(sim/factoryio_scene.json)를 해제합니다.">🧹 씬 해제</button>
+          </div>
+        </div>
         <div style="font-size:11.5px; color:#cbd5e1; line-height:1.55;">
           • <b>Factory I/O 드라이버</b>: <code>Modbus TCP/IP Server</code> → Port <code id="sim-fio-port-hint">502</code> (그대로 두시면 우리 툴이 Client로 접속)<br/>
           • <b>Sensors (입력)</b>: <code>Discrete Inputs 0, 1, 2...</code> → 자동으로 PLC <code>X0, X1, X2...</code> (16진수)<br/>
           • <b>Actuators (출력)</b>: <code>Coils 0, 1, 2...</code> ← 자동으로 PLC <code>Y0, Y1, Y2...</code> 출력<br/>
           • <b>아날로그/수치</b>: <code>Input Reg 0~</code> → <code>D100~</code> / <code>Holding Reg 0~</code> ← <code>D0~</code><br/>
-          <span id="sim-fio-map-status" style="color:#94a3b8;">📄 커스텀 번지(예: X1510/Y1504)는 채팅에 .factoryio · 캡쳐 · .py 첨부 시 AI가 자동 매핑합니다.</span>
+          <span id="sim-fio-map-status" style="display:block; margin-top:4px; color:#94a3b8;">📄 커스텀 번지(예: X1510/Y1504)는 채팅에 .factoryio · 캡쳐 · .py 첨부 시 AI가 자동 매핑합니다.</span>
+          <span id="sim-fio-plant-diff" style="display:none; margin-top:3px; font-size:11px; color:#fbbf24;"></span>
         </div>
       </div>
 
@@ -3851,6 +4053,27 @@ D1903&#9;합계"></textarea>
       return value;
     }
 
+    let projectPlcType = 'QCPU (Q mode) Q03UDE';
+
+    function setProjectPlcType(nextType) {
+      const cleaned = String(nextType || '').trim() || 'QCPU (Q mode) Q03UDE';
+      projectPlcType = cleaned;
+      const sel = document.getElementById('plc-cpu-type-select');
+      if (sel) {
+        let matched = false;
+        for (const opt of sel.options) {
+          if (opt.value === cleaned) { matched = true; break; }
+        }
+        if (!matched) {
+          const customOpt = document.createElement('option');
+          customOpt.value = cleaned;
+          customOpt.textContent = cleaned;
+          sel.appendChild(customOpt);
+        }
+        sel.value = cleaned;
+      }
+    }
+
     function collectCurrentProjectState() {
       saveActiveLayerState();
       const plant = typeof window.getSimPlantState === 'function'
@@ -3859,10 +4082,13 @@ D1903&#9;합계"></textarea>
       const scenario = typeof window.getSimScenarioData === 'function'
         ? window.getSimScenarioData()
         : (window.__pendingSimState?.scenario || null);
+      const hmi = typeof window.GxHmiPanel?.getConfig === 'function'
+        ? window.GxHmiPanel.getConfig()
+        : (window.__pendingSimState?.hmi || null);
       return {
         version: 3,
         name: 'GXBridgeProject',
-        plcType: 'QCPU (Q mode) Q02/Q02H',
+        plcType: projectPlcType,
         activeLayerId,
         globalLabels: Array.isArray(globalLabels) ? globalLabels : [],
         deviceComments: sanitizeDeviceCommentMap(deviceComments),
@@ -3875,7 +4101,8 @@ D1903&#9;합계"></textarea>
           localLabels: Array.isArray(l.localLabels) ? l.localLabels : []
         })),
         plant,
-        scenario
+        scenario,
+        hmi
       };
     }
 
@@ -3889,6 +4116,7 @@ D1903&#9;합계"></textarea>
           : (window.__pendingSimState?.scenario || null);
         const payload = {
           version: 3,
+          plcType: projectPlcType,
           labelDisplayMode,
           activeLayerId,
           globalLabels,
@@ -3904,6 +4132,7 @@ D1903&#9;합계"></textarea>
     }
 
     function loadDefaultProject() {
+      setProjectPlcType('QCPU (Q mode) Q03UDE');
       deviceComments = {};
       globalLabels = [
         { name: 'bStartBtn', dataType: 'Bit', device: 'X0', comment: '기동버튼' },
@@ -4030,6 +4259,7 @@ D1903&#9;합계"></textarea>
           loadDefaultProject();
           return;
         }
+        setProjectPlcType(data.plcType || 'QCPU (Q mode) Q03UDE');
         labelDisplayMode = data.labelDisplayMode || 'DEVICE';
         globalLabels = sanitizeLabelList(Array.isArray(data.globalLabels) ? data.globalLabels : []);
         deviceComments = sanitizeDeviceCommentMap(data.deviceComments || {});
@@ -4074,6 +4304,9 @@ D1903&#9;합계"></textarea>
     function applyWorkspaceProjectToStudio(projectData, options = {}) {
       if (!projectData || !Array.isArray(projectData.pous) || projectData.pous.length === 0) {
         return false;
+      }
+      if (projectData.plcType) {
+        setProjectPlcType(projectData.plcType);
       }
       const prevActiveId = activeLayerId;
       const prevById = new Map();
@@ -4180,6 +4413,11 @@ D1903&#9;합계"></textarea>
       if (projectData.scenario) {
         if (typeof window.setSimScenarioData === 'function') window.setSimScenarioData(projectData.scenario, Boolean(options.autoRunScenario));
         else window.__pendingSimState = { ...(window.__pendingSimState || {}), scenario: projectData.scenario };
+      }
+
+      if ('hmi' in projectData) {
+        if (typeof window.GxHmiPanel?.setConfig === 'function') window.GxHmiPanel.setConfig(projectData.hmi || null);
+        else window.__pendingSimState = { ...(window.__pendingSimState || {}), hmi: projectData.hmi || null };
       }
 
       renderLabelTable();
@@ -8261,8 +8499,8 @@ D1903&#9;합계"></textarea>
       const omitQuestionSection = Boolean(options && options.omitQuestionSection);
       const activeLayer = getActiveLayer();
       let code = getDirectLayerIL(activeLayer);
-      if (!code || code === 'END') {
-        code = "LD X0\nOUT Y0\nEND";
+      if (!code) {
+        code = 'END';
       }
 
       const pouInfo = activeLayer ? `${activeLayer.name} (${activeLayer.execType})` : 'MAIN (SCAN)';
@@ -8729,7 +8967,7 @@ D1903&#9;합계"></textarea>
       const fbExpansion = buildFbInstanceExpansionPlan();
       const lines = [
         csvEscapeCell('(프로젝트 미설정)'),
-        [csvEscapeCell('PLC 정보:'), csvEscapeCell('QCPU (Q mode) Q02/Q02H')].join('\t'),
+        [csvEscapeCell('PLC 정보:'), csvEscapeCell(projectPlcType || 'QCPU (Q mode) Q03UDE')].join('\t'),
         ['스텝 번호', '행 간 스테이트먼트', '명령', 'I/O(디바이스)', '공백란', 'PI 스테이트먼트', '노트'].map(csvEscapeCell).join('\t')
       ];
       let step = 0;
@@ -10203,10 +10441,6 @@ D1903&#9;합계"></textarea>
         fileName: 'DEVICE_COMMENT.csv',
         content: buildDeviceCommentCSV()
       });
-      csvFiles.push({
-        fileName: 'GLOBAL_LABELS.csv',
-        content: buildLabelExportText(false, true)
-      });
 
       const writeHandleFile = async (dirHandle, name, data) => {
         const fh = await dirHandle.getFileHandle(name, { create: true });
@@ -10221,22 +10455,7 @@ D1903&#9;합계"></textarea>
           for (const item of csvFiles) {
             await writeHandleFile(dirHandle, item.fileName, encodeUtf16LeWithBom(item.content));
           }
-          await writeHandleFile(dirHandle, 'project.json', JSON.stringify(projectState, null, 2));
-          const pouDir = await dirHandle.getDirectoryHandle('pou', { create: true });
-          for (const pou of (projectState.pous || [])) {
-            const safeName = sanitizePouFileName(pou.name);
-            await writeHandleFile(pouDir, `${safeName}.il`, String(pou.ilCode || 'END'));
-          }
-          if (projectState.plant || projectState.scenario) {
-            const simDir = await dirHandle.getDirectoryHandle('sim', { create: true });
-            if (projectState.plant) {
-              await writeHandleFile(simDir, 'plant.json', JSON.stringify(projectState.plant, null, 2));
-            }
-            if (projectState.scenario) {
-              await writeHandleFile(simDir, 'scenario.json', JSON.stringify(projectState.scenario, null, 2));
-            }
-          }
-          showToast(`📦 [${dirHandle.name}] 폴더에 POU ${pouCsvCount}개 CSV·코멘트·라벨·프로젝트 전체를 내보냈습니다!`, '✅');
+          showToast(`📦 [${dirHandle.name}] 폴더에 GX2용 CSV ${csvFiles.length}개(POU ${pouCsvCount} · 코멘트)를 내보냈습니다!`, '✅');
           return { mode: 'directoryPicker', folderName: dirHandle.name, pouCsvCount };
         } catch (err) {
           if (err && err.name === 'AbortError') return null;
@@ -10263,7 +10482,7 @@ D1903&#9;합계"></textarea>
         if (saveRes.ok) {
           try { localStorage.setItem(LAST_DISK_SIG_KEY, computeWorkspaceSig(projectState)); } catch {}
         }
-        showToast(`📦 exports/에 전체 CSV ${savedCsvs}개(POU ${pouCsvCount}·코멘트·라벨)를 저장했습니다!`, '✅');
+        showToast(`📦 exports/에 CSV ${savedCsvs}개(POU ${pouCsvCount} · 코멘트)를 저장했습니다!`, '✅');
         return { mode: 'exports', savedCsvs, pouCsvCount };
       } catch {
         showToast('⚠️ 폴더 내보내기 실패: 로컬 브릿지 연결 또는 브라우저 폴더 권한을 확인하세요.', '❌');
@@ -10524,6 +10743,7 @@ D1903&#9;합계"></textarea>
         }
 
         if (data.kind === 'program' || data.kind === 'il_text') {
+          if (data.plcType) setProjectPlcType(data.plcType);
           const editor = document.getElementById('ai-code-input');
           if (editor) editor.value = data.ilCode || '';
           parseAICode();
@@ -11273,6 +11493,8 @@ D1903&#9;합계"></textarea>
         document.getElementById('ai-setting-rag-enabled').checked = s.ragEnabled !== false;
         document.getElementById('ai-setting-rag-topk').value = s.ragTopK || 5;
         document.getElementById('ai-setting-rag-db').value = s.ragDbDir || '';
+        const coreChk = document.getElementById('ai-setting-allow-core-edits');
+        if (coreChk) coreChk.checked = Boolean(s.allowCoreFileEdits);
         document.getElementById('ai-setting-timeout').value = s.timeoutSeconds || 300;
         const ragEl = document.getElementById('ai-setting-rag-status');
         if (ragEl) {
@@ -11311,6 +11533,7 @@ D1903&#9;합계"></textarea>
       const ragEnabled = document.getElementById('ai-setting-rag-enabled').checked;
       const ragTopK = parseInt(document.getElementById('ai-setting-rag-topk').value, 10) || 5;
       const ragDbDir = document.getElementById('ai-setting-rag-db').value.trim();
+      const allowCoreFileEdits = Boolean(document.getElementById('ai-setting-allow-core-edits')?.checked);
       const timeoutSeconds = parseInt(document.getElementById('ai-setting-timeout').value, 10) || 300;
 
       const payload = {
@@ -11329,6 +11552,7 @@ D1903&#9;합계"></textarea>
         ragEnabled,
         ragTopK,
         ragDbDir,
+        allowCoreFileEdits,
         timeoutSeconds
       };
 
@@ -12361,6 +12585,14 @@ D1903&#9;합계"></textarea>
 
       // CSV File Import
       const csvInput = document.getElementById('csv-import-file-input');
+      safeAddListener('plc-cpu-type-select', 'change', (e) => {
+        setProjectPlcType(e.target.value);
+        persistProject();
+        if (document.getElementById('csv-export-modal')?.style.display === 'flex') {
+          refreshCsvExportPreview();
+        }
+        showToast(`🔌 PLC 기종이 '${projectPlcType}'(으)로 설정되었습니다.`, '✅');
+      });
       safeAddListener('btn-import-csv', 'click', () => csvInput?.click());
       if (csvInput) {
         csvInput.addEventListener('change', () => {

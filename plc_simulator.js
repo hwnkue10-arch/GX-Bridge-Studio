@@ -3456,7 +3456,7 @@
         if (tr.type === 'turntable') {
           ttState = fs.turntableStates[tr.id] || { angleDeg: Number(tr.initialAngleDeg ?? 0) };
           fs.turntableStates[tr.id] = ttState;
-          const turnMs = Math.max(40, Number(tr.turnMs ?? 400));
+          const turnMs = Math.max(40, Number(tr.turnMs ?? 700));
           const hasDualTurn = Boolean(tr.turn90Dev && tr.turn0Dev);
           const cmd90 = tr.turn90Dev ? this.getBit(tr.turn90Dev) : (tr.turnDev ? this.getBit(tr.turnDev) : false);
           const cmd0 = tr.turn0Dev ? this.getBit(tr.turn0Dev) : false;
@@ -3473,15 +3473,17 @@
           const rotating = (want90 && ttState.angleDeg < 89.9) || (want0 && ttState.angleDeg > 0.1);
           const cMin = Number(tr.centerMinU ?? 0.2);
           const cMax = Number(tr.centerMaxU ?? 0.8);
+          const reqSensorOk = !tr.requireSensorDev || this.getBit(tr.requireSensorDev);
           const ttItemsNow = fs.items.filter(it => it && it.trackId === tr.id && !it._transferredThisTick);
           if (rotating) {
             for (const it of ttItemsNow) {
-              if (it.u < cMin || it.u > cMax) {
+              if (!reqSensorOk || it.u < cMin || it.u > cMax) {
+                it.dropped = true;
                 this.recordFault(
                   FAULT_CODES.MECHANICAL_CRASH,
                   tr.id,
-                  `${tr.name || tr.id}: 공작물 걸침 상태(u=${it.u.toFixed(2)})에서 턴테이블 회전 지령`,
-                  { angleDeg: ttState.angleDeg, itemU: it.u }
+                  `${tr.name || tr.id}: 공작물 미정위치/걸침 상태(u=${it.u.toFixed(2)}${tr.requireSensorDev ? `, ${tr.requireSensorDev}=${reqSensorOk ? 1 : 0}` : ''})에서 턴테이블 조기 회전 낙하`,
+                  { angleDeg: ttState.angleDeg, itemU: it.u, requireSensorDev: tr.requireSensorDev || null }
                 );
                 break;
               }
@@ -4338,7 +4340,7 @@
             if (st.isOpenDev) this.setBit(st.isOpenDev, doorPos > 0.05);
           }
         } else if (st.type === 'stacker_crane') {
-          this.plantState.complexStationStates[stId] = { curX: 0, curZ: 0, forkPos: 0, liftPos: 0 };
+          this.plantState.complexStationStates[stId] = { curX: 0, curZ: 0, forkPos: 0, liftPos: 0, prevForkPos: 0, prevLiftPos: 0 };
           if (this.plantEnabled) {
             if (st.movingXDev) this.setBit(st.movingXDev, false);
             if (st.movingZDev) this.setBit(st.movingZDev, false);
@@ -4355,6 +4357,25 @@
             if (st.movingZDev) this.setBit(st.movingZDev, false);
             if (st.holdingDev) this.setBit(st.holdingDev, false);
             if (st.itemDetectedDev) this.setBit(st.itemDetectedDev, false);
+            if (st.posXWordDev) this._writePlantDev(st.posXWordDev, 0);
+            if (st.posYWordDev) this._writePlantDev(st.posYWordDev, 0);
+            if (st.posZWordDev) this._writePlantDev(st.posZWordDev, 0);
+          }
+        } else if (st.type === 'elevator') {
+          const initPos = Number(st.initialPos ?? 0) > 0.5 ? 1 : 0;
+          this.plantState.complexStationStates[stId] = { pos: initPos, prevPos: initPos };
+          if (this.plantEnabled) {
+            if (st.atBottomDev) this.setBit(st.atBottomDev, initPos <= 0.05);
+            if (st.atTopDev) this.setBit(st.atTopDev, initPos >= 0.95);
+            if (st.movingDev) this.setBit(st.movingDev, false);
+          }
+        } else if (st.type === 'palletizer') {
+          this.plantState.complexStationStates[stId] = { clampPos: 0, platePos: 0, elevPos: 0 };
+          if (this.plantEnabled) {
+            if (st.atClampedDev) this.setBit(st.atClampedDev, false);
+            if (st.plateOpenLimitDev) this.setBit(st.plateOpenLimitDev, false);
+            if (st.atTopDev) this.setBit(st.atTopDev, false);
+            if (st.atBottomDev) this.setBit(st.atBottomDev, true);
           }
         } else if (st.type === 'process_tank') {
           const initLevel = Math.max(0, Math.min(100, Number(st.initialLevel ?? 20)));
@@ -4459,13 +4480,13 @@
 
         if (st.type === 'stacker_crane') {
           if (!cs) {
-            cs = { curX: 0, curZ: 0, forkPos: 0, liftPos: 0 };
+            cs = { curX: 0, curZ: 0, forkPos: 0, liftPos: 0, prevForkPos: 0, prevLiftPos: 0 };
             this.plantState.complexStationStates[stId] = cs;
           }
           const cols = Math.max(1, Number(st.cols ?? 6));
-          const moveMsPerUnit = Math.max(20, Number(st.moveMsPerUnit ?? 120));
-          const forkMs = Math.max(20, Number(st.forkMs ?? 160));
-          const liftMs = Math.max(20, Number(st.liftMs ?? 100));
+          const moveMsPerUnit = Math.max(20, Number(st.moveMsPerUnit ?? 350));
+          const forkMs = Math.max(20, Number(st.forkMs ?? 600));
+          const liftMs = Math.max(20, Number(st.liftMs ?? 400));
 
           const fLeft = st.forkLeftDev ? this.getBit(st.forkLeftDev) : false;
           const fRight = st.forkRightDev ? this.getBit(st.forkRightDev) : false;
@@ -4480,6 +4501,8 @@
             );
           }
 
+          const prevForkPos = Number(cs.forkPos ?? 0);
+          const prevLiftPos = Number(cs.liftPos ?? 0);
           const fStep = dtMs / forkMs;
           if (fLeft && !fRight) cs.forkPos = Math.max(-1, cs.forkPos - fStep);
           else if (fRight && !fLeft) cs.forkPos = Math.min(1, cs.forkPos + fStep);
@@ -4490,6 +4513,20 @@
 
           const lStep = dtMs / liftMs;
           cs.liftPos = liftCmd ? Math.min(1, cs.liftPos + lStep) : Math.max(0, cs.liftPos - lStep);
+
+          const forkMoved = Math.abs(cs.forkPos - prevForkPos) > 1e-4;
+          const liftMoved = Math.abs(cs.liftPos - prevLiftPos) > 1e-4;
+          const liftTransitioning = cs.liftPos > 0.05 && cs.liftPos < 0.95;
+          if (forkMoved && (liftMoved || liftTransitioning)) {
+            this.recordFault(
+              FAULT_CODES.MECHANICAL_CRASH,
+              stId,
+              `${st.name || stId}: 포크·승강 동시 동작으로 공작물 낙하 위험 (forkPos=${cs.forkPos.toFixed(2)}, liftPos=${cs.liftPos.toFixed(2)})`,
+              { forkPos: cs.forkPos, liftPos: cs.liftPos }
+            );
+          }
+          cs.prevForkPos = cs.forkPos;
+          cs.prevLiftPos = cs.liftPos;
 
           const atLeft = cs.forkPos <= -0.95;
           const atMiddle = Math.abs(cs.forkPos) <= 0.05;
@@ -4587,12 +4624,23 @@
               cs.holdingItem = { id: 0, label: 'Lid', material: 'METAL', state: 'RAW', children: [] };
             }
           } else if (!grab && cs.holdingItem) {
-            if (placeTrackId && this.plantFlow?.tracks) {
+            const releaseMinZ = Number(st.releaseMinZ ?? 0.7);
+            let placed = false;
+            if (cs.z < releaseMinZ) {
+              cs.holdingItem.dropped = true;
+              this.recordFault(
+                FAULT_CODES.MECHANICAL_CRASH,
+                stId,
+                `${st.name || stId}: 공중(z=${cs.z.toFixed(2)})에서 그리퍼 해제로 공작물 낙하`,
+                { x: cs.x, y: cs.y, z: cs.z }
+              );
+            } else if (placeTrackId && this.plantFlow?.tracks) {
               const baseItem = flowItems.find(it => it && it.trackId === placeTrackId && Math.abs(it.u - placePos) <= 0.25) || null;
               if (st.assembleOnPlace && baseItem) {
                 if (!Array.isArray(baseItem.children)) baseItem.children = [];
                 baseItem.children.push(cs.holdingItem);
                 baseItem.state = 'PROCESSED';
+                placed = true;
               } else {
                 const trObj = this.plantFlow.tracks.find(t => t && t.id === placeTrackId);
                 if (trObj) {
@@ -4603,8 +4651,20 @@
                   cs.holdingItem.y = pt.y;
                   cs.holdingItem.angleDeg = pt.angleDeg;
                   flowItems.push(cs.holdingItem);
+                  placed = true;
                 }
               }
+            } else if (!placeTrackId) {
+              placed = true;
+            }
+            if (placeTrackId && cs.z >= releaseMinZ && !placed) {
+              cs.holdingItem.dropped = true;
+              this.recordFault(
+                FAULT_CODES.MECHANICAL_CRASH,
+                stId,
+                `${st.name || stId}: 지정 내려놓기 위치 밖 그리퍼 해제로 공작물 낙하`,
+                { x: cs.x, y: cs.y, z: cs.z }
+              );
             }
             cs.holdingItem = null;
           }
@@ -4612,7 +4672,88 @@
           if (st.movingXDev) this.setBit(st.movingXDev, Math.abs(tx - cs.x) > 0.01);
           if (st.movingYDev) this.setBit(st.movingYDev, Math.abs(ty - cs.y) > 0.01);
           if (st.movingZDev) this.setBit(st.movingZDev, Math.abs(tz - cs.z) > 0.01);
+          if (st.posXWordDev) this._writePlantDev(st.posXWordDev, Math.round(cs.x * axisMax));
+          if (st.posYWordDev) this._writePlantDev(st.posYWordDev, Math.round(cs.y * axisMax));
+          if (st.posZWordDev) this._writePlantDev(st.posZWordDev, Math.round(cs.z * axisMax));
           if (st.holdingDev) this.setBit(st.holdingDev, Boolean(cs.holdingItem));
+          continue;
+        }
+
+        if (st.type === 'elevator') {
+          if (!cs) {
+            const initPos = Number(st.initialPos ?? 0) > 0.5 ? 1 : 0;
+            cs = { pos: initPos, prevPos: initPos };
+            this.plantState.complexStationStates[stId] = cs;
+          }
+          const moveMs = Math.max(40, Number(st.moveMs ?? 900));
+          const upCmd = st.upDev ? this.getBit(st.upDev) : false;
+          const downCmd = st.downDev ? this.getBit(st.downDev) : false;
+          const slowCmd = st.slowDev ? this.getBit(st.slowDev) : false;
+          const rollerFwd = st.rollerFwdDev ? this.getBit(st.rollerFwdDev) : false;
+          const rollerRev = st.rollerRevDev ? this.getBit(st.rollerRevDev) : false;
+
+          if (upCmd && downCmd) {
+            this.recordFault(
+              FAULT_CODES.SHORT_CIRCUIT,
+              stId,
+              `${st.name || stId}: 엘리베이터 상승/하강 코일 동시 ON (${st.upDev} & ${st.downDev})`,
+              { upDev: st.upDev, downDev: st.downDev }
+            );
+          }
+
+          const step = (dtMs / moveMs) * (slowCmd ? 0.5 : 1.0);
+          cs.prevPos = cs.pos;
+          if (upCmd && !downCmd) cs.pos = Math.min(1, cs.pos + step);
+          else if (downCmd && !upCmd) cs.pos = Math.max(0, cs.pos - step);
+
+          const isMoving = cs.pos > 0.05 && cs.pos < 0.95;
+          if (isMoving && (rollerFwd || rollerRev)) {
+            this.recordFault(
+              FAULT_CODES.MECHANICAL_CRASH,
+              stId,
+              `${st.name || stId}: 엘리베이터 이동 중(pos=${cs.pos.toFixed(2)}) 롤러 이송 구동으로 공작물 낙하`,
+              { pos: cs.pos, rollerFwd, rollerRev }
+            );
+          }
+          if (st.atBottomDev) this.setBit(st.atBottomDev, cs.pos <= 0.05);
+          if (st.atTopDev) this.setBit(st.atTopDev, cs.pos >= 0.95);
+          if (st.movingDev) this.setBit(st.movingDev, isMoving);
+          continue;
+        }
+
+        if (st.type === 'palletizer') {
+          if (!cs) {
+            cs = { clampPos: 0, platePos: 0, elevPos: 0 };
+            this.plantState.complexStationStates[stId] = cs;
+          }
+          const strokeMs = Math.max(40, Number(st.strokeMs ?? 500));
+          const elevMs = Math.max(40, Number(st.elevMs ?? 800));
+          const sStep = dtMs / strokeMs;
+          const eStep = dtMs / elevMs;
+
+          const clampCmd = st.clampDev ? this.getBit(st.clampDev) : false;
+          const plateOpenCmd = st.plateOpenDev ? this.getBit(st.plateOpenDev) : false;
+          const elevUpCmd = st.elevUpDev ? this.getBit(st.elevUpDev) : false;
+          const elevDownCmd = st.elevDownDev ? this.getBit(st.elevDownDev) : false;
+
+          if (elevUpCmd && elevDownCmd) {
+            this.recordFault(
+              FAULT_CODES.SHORT_CIRCUIT,
+              stId,
+              `${st.name || stId}: 팔레타이저 상승/하강 코일 동시 ON (${st.elevUpDev} & ${st.elevDownDev})`,
+              { elevUpDev: st.elevUpDev, elevDownDev: st.elevDownDev }
+            );
+          }
+
+          cs.clampPos = clampCmd ? Math.min(1, cs.clampPos + sStep) : Math.max(0, cs.clampPos - sStep);
+          cs.platePos = plateOpenCmd ? Math.min(1, cs.platePos + sStep) : Math.max(0, cs.platePos - sStep);
+          if (elevUpCmd && !elevDownCmd) cs.elevPos = Math.min(1, cs.elevPos + eStep);
+          else if (elevDownCmd && !elevUpCmd) cs.elevPos = Math.max(0, cs.elevPos - eStep);
+
+          if (st.atClampedDev) this.setBit(st.atClampedDev, cs.clampPos >= 0.95);
+          if (st.plateOpenLimitDev) this.setBit(st.plateOpenLimitDev, cs.platePos >= 0.95);
+          if (st.atTopDev) this.setBit(st.atTopDev, cs.elevPos >= 0.95);
+          if (st.atBottomDev) this.setBit(st.atBottomDev, cs.elevPos <= 0.05);
           continue;
         }
 

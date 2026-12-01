@@ -26,8 +26,11 @@
     intervalMs: 100,
     activeSubTab: 'io', // 'io' | 'trace' | 'plant' | 'scenario'
     splitMode: 'split', // 'split' | 'ladder-large' | 'sim-full'
-    plantViewMode: '3d', // '3d' | '2d'
+    plantViewMode: '3d', // '3d' | '2d' | 'hmi'
     userPickedViewMode: false,
+    hmiConfig: null,
+    hmiActivePageId: '',
+    hmiRenderKey: '',
     beltMotionEnabled: true,
     selectedBranchKey: '',
     branchInspectorOpen: false,
@@ -3819,24 +3822,39 @@
       const hasFlow = flow && ((Array.isArray(flow.tracks) && flow.tracks.length > 0) || (Array.isArray(flow.racks) && flow.racks.length > 0) || (Array.isArray(flow.movers) && flow.movers.length > 0));
       const hasStations = Array.isArray(snap.stations) && snap.stations.length > 0;
       const wrap3d = document.getElementById('sim-plant-3d-wrap');
+      const hmiWrap = document.getElementById('sim-plant-hmi-wrap');
+      const opBar = document.getElementById('sim-plant-operator-bar');
       const viewportEl = document.getElementById('sim-plant-viewport');
       const threeBundle = typeof global !== 'undefined' ? global.__THREE_BUNDLE__ : null;
       const defaultPref = String(visual?.scene3d?.defaultView || '').toLowerCase();
-      if (!simUiState.userPickedViewMode && (defaultPref === '2d' || defaultPref === '3d')) {
+      if (!simUiState.userPickedViewMode && (defaultPref === '2d' || defaultPref === '3d' || defaultPref === 'hmi')) {
         simUiState.plantViewMode = defaultPref;
       }
       const canUse3d = Boolean(wrap3d && threeBundle && (hasVis || hasFlow || hasStations || proc));
-      const activeMode = (simUiState.plantViewMode === '3d' && canUse3d) ? '3d' : '2d';
+      const activeMode = simUiState.plantViewMode === 'hmi'
+        ? 'hmi'
+        : ((simUiState.plantViewMode === '3d' && canUse3d) ? '3d' : '2d');
       updatePlantViewModeButtons(activeMode, Boolean(threeBundle));
+      if (opBar) opBar.style.display = activeMode === 'hmi' ? 'none' : 'flex';
       if (viewportEl) {
         viewportEl.classList.remove('split-mode');
       }
 
-      if (activeMode === '3d' && typeof syncPlant3DScene === 'function') {
+      if (activeMode === 'hmi') {
+        if (wrap3d) wrap3d.style.display = 'none';
+        svgWrap.style.display = 'none';
+        if (hmiWrap) {
+          hmiWrap.style.display = 'block';
+          renderHmiScreen(false);
+          updateHmiLiveValues();
+        }
+      } else if (activeMode === '3d' && typeof syncPlant3DScene === 'function') {
+        if (hmiWrap) hmiWrap.style.display = 'none';
         if (wrap3d) wrap3d.style.display = 'block';
         svgWrap.style.display = 'none';
         syncPlant3DScene(snap, ruleById);
       } else {
+        if (hmiWrap) hmiWrap.style.display = 'none';
         if (wrap3d) wrap3d.style.display = 'none';
         svgWrap.style.display = '';
         if (hasVis || hasFlow || hasStations) {
@@ -5134,6 +5152,11 @@
         renderPlantVisualScene();
       }
     });
+    bind('btn-sim-view-hmi', 'click', () => {
+      simUiState.plantViewMode = 'hmi';
+      simUiState.userPickedViewMode = true;
+      renderPlantVisualScene();
+    });
     bind('btn-sim-3d-iso', 'click', () => { if (plant3dCtrl) plant3dCtrl.setCameraMode('iso'); });
     bind('btn-sim-3d-top', 'click', () => { if (plant3dCtrl) plant3dCtrl.setCameraMode('top'); });
     bind('btn-sim-3d-fit', 'click', () => { if (plant3dCtrl) plant3dCtrl.fitCamera(); });
@@ -5171,7 +5194,7 @@
     // Built-in Real-Time Modbus TCP Bridge Control & Sync Loop (default Client -> Factory I/O Server 127.0.0.1:502)
     const modbusState = {
       running: false, role: 'client', host: '127.0.0.1', port: 502, timer: null, inFlight: false, pendingFlush: false,
-      clientCount: 0, rxCount: 0, txCount: 0, mapCount: 0, lastError: '',
+      clientCount: 0, rxCount: 0, txCount: 0, mapCount: 0, lastError: '', diagnostics: null,
       prevExtBits: new Map(), prevExtWords: new Map()
     };
     const updateModbusBridgeUi = (errMsg = '') => {
@@ -5181,6 +5204,8 @@
       const portEl = document.getElementById('sim-modbus-port');
       const stEl = document.getElementById('sim-modbus-status');
       const mapEl = document.getElementById('sim-fio-map-status');
+      const diffEl = document.getElementById('sim-fio-plant-diff');
+      const diag = modbusState.diagnostics;
       if (btn) {
         btn.className = modbusState.running ? 'btn btn-success' : 'btn btn-outline';
         btn.textContent = modbusState.running
@@ -5196,23 +5221,77 @@
       }
       if (portEl) portEl.disabled = modbusState.running;
       const mapTag = modbusState.mapCount > 0 ? ` · 매핑 ${modbusState.mapCount}개` : '';
+
+      const missingCnt = Number(diag?.missingPlcCount || 0);
+      const conflictCnt = Array.isArray(diag?.addressConflicts) ? diag.addressConflicts.length : 0;
+      const pouUnmappedCnt = Array.isArray(diag?.pouUnmappedIo) ? diag.pouUnmappedIo.length : 0;
+      const diagTips = [];
+      if (diag?.sceneDetected) {
+        diagTips.push(`씬: ${diag.sceneFile} (전체 ${diag.sceneTotalBindings} · PLC지정 ${diag.scenePlcBoundCount} · 매핑일치 ${diag.sceneMatchedCount} · 예비핀 ${diag.sceneUnassignedCount})`);
+      }
+      if (missingCnt > 0 && Array.isArray(diag?.missingPlcTags)) {
+        diagTips.push(`누락 태그(${missingCnt}): ${diag.missingPlcTags.slice(0, 8).join(', ')}${missingCnt > 8 ? ' ...' : ''}`);
+      }
+      if (conflictCnt > 0) {
+        diagTips.push(`주소 충돌(${conflictCnt}): ${diag.addressConflicts.slice(0, 4).join(' | ')}`);
+      }
+      if (pouUnmappedCnt > 0) {
+        diagTips.push(`POU 미매핑 I/O(${pouUnmappedCnt}): ${diag.pouUnmappedIo.slice(0, 8).join(', ')}`);
+      }
+      if (diag?.plantDiff?.summary) {
+        diagTips.push(`설비 구조 비교: ${diag.plantDiff.summary}`);
+      }
+
       if (mapEl) {
-        mapEl.textContent = modbusState.mapCount > 0
-          ? `✅ AI 자동 매핑 적용 중 (${modbusState.mapCount}개 포인트: projects/current/sim/modbus_map.json)`
-          : '📄 커스텀 번지(예: X1510/Y1504)는 채팅에 .factoryio · 캡쳐 · .py 첨부 시 AI가 자동 매핑합니다.';
-        mapEl.style.color = modbusState.mapCount > 0 ? '#34d399' : '#94a3b8';
+        if (diag?.sceneDetected) {
+          const cov = `${diag.sceneMatchedCount}/${diag.scenePlcBoundCount}`;
+          if (missingCnt > 0 || conflictCnt > 0 || pouUnmappedCnt > 0) {
+            const parts = [];
+            if (missingCnt > 0) parts.push(`누락 ${missingCnt}개(${(diag.missingPlcTags || []).slice(0, 5).join(', ')})`);
+            if (conflictCnt > 0) parts.push(`주소충돌 ${conflictCnt}건`);
+            if (pouUnmappedCnt > 0) parts.push(`POU 미매핑 ${pouUnmappedCnt}개(${(diag.pouUnmappedIo || []).slice(0, 5).join(', ')})`);
+            mapEl.textContent = `⚠️ ${diag.sceneFile} 커버리지 ${cov} (예비핀 ${diag.sceneUnassignedCount}) — ${parts.join(' · ')}`;
+            mapEl.style.color = '#fbbf24';
+          } else {
+            mapEl.textContent = `✅ ${diag.sceneFile} 매핑 ${cov} 완료 (총 ${modbusState.mapCount}개 · 미배선 예비핀 ${diag.sceneUnassignedCount}개)`;
+            mapEl.style.color = '#34d399';
+          }
+        } else {
+          mapEl.textContent = modbusState.mapCount > 0
+            ? `✅ AI 자동 매핑 적용 중 (${modbusState.mapCount}개 포인트: projects/current/sim/modbus_map.json)`
+            : '📄 커스텀 번지(예: X1510/Y1504)는 채팅에 .factoryio · 캡쳐 · .py 첨부 시 AI가 자동 매핑합니다.';
+          mapEl.style.color = modbusState.mapCount > 0 ? '#34d399' : '#94a3b8';
+        }
+        mapEl.title = diagTips.join('\n');
+      }
+      if (diffEl) {
+        if (diag?.plantDiff?.hasScene && diag.plantDiff.hasMismatch && diag.plantDiff.summary) {
+          diffEl.style.display = 'block';
+          diffEl.style.color = '#fbbf24';
+          diffEl.textContent = `📐 설비 구조 불일치: ${diag.plantDiff.summary}`;
+        } else if (diag?.plantDiff?.hasScene && diag.plantDiff.summary) {
+          diffEl.style.display = 'block';
+          diffEl.style.color = '#34d399';
+          diffEl.textContent = `📐 설비 구조 일치: ${diag.plantDiff.summary}`;
+        } else {
+          diffEl.style.display = 'none';
+        }
       }
       if (stEl) {
+        const warnBadge = (missingCnt > 0 || conflictCnt > 0)
+          ? ` · ⚠️누락${missingCnt}${conflictCnt > 0 ? `/충돌${conflictCnt}` : ''}`
+          : (diag?.sceneDetected ? ` · 커버 ${diag.sceneMatchedCount}/${diag.scenePlcBoundCount}` : '');
         if (errMsg) {
           stEl.textContent = errMsg;
           stEl.style.color = '#f87171';
         } else if (modbusState.running) {
-          stEl.textContent = `연결 ${modbusState.clientCount} · RX ${modbusState.rxCount}/TX ${modbusState.txCount}${mapTag}`;
-          stEl.style.color = modbusState.clientCount > 0 ? '#34d399' : '#fbbf24';
+          stEl.textContent = `연결 ${modbusState.clientCount} · RX ${modbusState.rxCount}/TX ${modbusState.txCount}${mapTag}${warnBadge}`;
+          stEl.style.color = (missingCnt > 0 || conflictCnt > 0) ? '#fbbf24' : (modbusState.clientCount > 0 ? '#34d399' : '#fbbf24');
         } else {
-          stEl.textContent = modbusState.mapCount > 0 ? `매핑 ${modbusState.mapCount}개` : 'OFF';
-          stEl.style.color = '#64748b';
+          stEl.textContent = modbusState.mapCount > 0 ? `매핑 ${modbusState.mapCount}개${warnBadge}` : 'OFF';
+          stEl.style.color = (missingCnt > 0 || conflictCnt > 0) ? '#fbbf24' : '#64748b';
         }
+        stEl.title = diagTips.join('\n') || stEl.textContent;
       }
     };
     const syncModbusBridgeOnce = async () => {
@@ -5333,6 +5412,7 @@
           modbusState.rxCount = Number(d.rxCount || 0);
           modbusState.txCount = Number(d.txCount || 0);
           if (typeof d.mapCount === 'number') modbusState.mapCount = d.mapCount;
+          if (d.diagnostics) modbusState.diagnostics = d.diagnostics;
           modbusState.lastError = d.lastError || '';
           if (roleEl) roleEl.value = modbusState.role;
           if (hostEl && d.host) hostEl.value = d.host;
@@ -5378,6 +5458,7 @@
           modbusState.rxCount = Number(d.rxCount || 0);
           modbusState.txCount = Number(d.txCount || 0);
           if (typeof d.mapCount === 'number') modbusState.mapCount = d.mapCount;
+          if (d.diagnostics) modbusState.diagnostics = d.diagnostics;
           modbusState.lastError = d.lastError || '';
           const roleEl = document.getElementById('sim-modbus-role');
           const hostEl = document.getElementById('sim-modbus-host');
@@ -5393,6 +5474,50 @@
         })
         .catch(() => {});
     }
+    bind('btn-sim-fio-sync-map', 'click', async () => {
+      if (typeof fetch !== 'function') return;
+      try {
+        const res = await fetch('http://127.0.0.1:18080/project/import-factoryio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ applyPlantSkeleton: false })
+        });
+        const d = await res.json();
+        if (d && d.status === 'ok') {
+          if (d.diagnostics) {
+            modbusState.diagnostics = d.diagnostics;
+            if (typeof d.diagnostics.mapCount === 'number') modbusState.mapCount = d.diagnostics.mapCount;
+          }
+          updateModbusBridgeUi(modbusState.lastError);
+          if (h.showToast) {
+            const s = d.sync || {};
+            h.showToast(`🔄 .factoryio 자동 매핑 완료: ${s.mapCount ?? modbusState.mapCount}개 (추가 ${s.addedCount ?? 0} · 갱신 ${s.updatedCount ?? 0})`, '✅');
+          }
+        } else if (h.showToast) {
+          h.showToast(d?.message || '.factoryio 파일이 없습니다.', '⚠️');
+        }
+      } catch {
+        if (h.showToast) h.showToast('GXClipboardBridge 백엔드 연결이 필요합니다.', '⚠️');
+      }
+    });
+    bind('btn-sim-fio-clear-scene', 'click', async () => {
+      if (typeof fetch !== 'function') return;
+      try {
+        const res = await fetch('http://127.0.0.1:18080/project/import-factoryio', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clear: true })
+        });
+        const d = await res.json();
+        if (d && d.status === 'ok') {
+          if (d.diagnostics) modbusState.diagnostics = d.diagnostics;
+          updateModbusBridgeUi(modbusState.lastError);
+          if (h.showToast) h.showToast('🧹 .factoryio 씬 연결을 해제했습니다.', 'ℹ️');
+        }
+      } catch {
+        if (h.showToast) h.showToast('GXClipboardBridge 백엔드 연결이 필요합니다.', '⚠️');
+      }
+    });
     const resetModbusExtCache = () => {
       modbusState.prevExtBits.clear();
       modbusState.prevExtWords.clear();
@@ -5644,6 +5769,7 @@
       delete global.__pendingSimState;
       if (pending.plant) setSimPlantState(pending.plant);
       if (pending.scenario) setSimScenarioData(pending.scenario, false);
+      if ('hmi' in pending && global.GxHmiPanel) global.GxHmiPanel.setConfig(pending.hmi || null);
     }
 
     applySimSplitLayout();
@@ -5656,14 +5782,498 @@
   function updatePlantViewModeButtons(activeMode, threeReady) {
     const b2d = document.getElementById('btn-sim-view-2d');
     const b3d = document.getElementById('btn-sim-view-3d');
+    const bhmi = document.getElementById('btn-sim-view-hmi');
     const titleEl = document.getElementById('sim-plant-monitor-title');
     if (b2d) b2d.className = activeMode === '2d' ? 'btn btn-primary sim-view-btn' : 'btn btn-outline sim-view-btn';
     if (b3d) {
       b3d.className = activeMode === '3d' ? 'btn btn-primary sim-view-btn' : 'btn btn-outline sim-view-btn';
       b3d.title = threeReady ? '3D 실시간 가상 설비 뷰' : '3D 엔진 로딩 중 또는 WebGL 미지원';
     }
+    if (bhmi) bhmi.className = activeMode === 'hmi' ? 'btn btn-primary sim-view-btn' : 'btn btn-outline sim-view-btn';
     if (titleEl) {
-      titleEl.textContent = activeMode === '3d' ? '🧊 3D 실시간 가상 설비 모니터' : '🏭 2D 실시간 가상 설비 모니터';
+      titleEl.textContent = activeMode === 'hmi'
+        ? '🖥️ 범용 HMI 터치패널 모니터'
+        : (activeMode === '3d' ? '🧊 3D 실시간 가상 설비 모니터' : '🏭 2D 실시간 가상 설비 모니터');
+    }
+  }
+
+  function buildAutoFallbackHmiConfig() {
+    const snap = simEngine?.getPlantSnapshot ? simEngine.getPlantSnapshot() : {};
+    const controls = Array.isArray(snap?.controls) ? snap.controls : [];
+    const visWidgets = Array.isArray(snap?.visual?.widgets) ? snap.visual.widgets : [];
+    const disc = getDiscoveredDevices();
+    const mainWidgets = [];
+    const alarmItems = [];
+
+    for (const c of controls) {
+      if (!c) continue;
+      const cType = String(c.type || '').toLowerCase();
+      if (cType === 'clear_items') continue;
+      if (cType === 'stack_light') {
+        if (c.greenDev) mainWidgets.push({ type: 'lamp', label: '운전중', dev: c.greenDev, color: '#22c55e', span: 3 });
+        if (c.redDev) alarmItems.push({ dev: c.redDev, text: '적색 경보', level: 'danger' });
+        if (c.yellowDev) alarmItems.push({ dev: c.yellowDev, text: '황색 주의/만차', level: 'warning' });
+        continue;
+      }
+      if (!c.dev) continue;
+      if (cType === 'estop') alarmItems.push({ dev: c.dev, text: c.label || '비상정지', level: 'danger', activeLow: String(c.contact || '').toUpperCase() === 'NC' });
+      if (cType === 'number') {
+        mainWidgets.push({ type: 'numeric', label: c.label || c.dev, dev: c.dev, writable: true, span: 3 });
+      } else {
+        const mode = (cType === 'toggle' || cType === 'estop') ? 'toggle' : 'momentary';
+        mainWidgets.push({ type: 'button', label: c.label || c.dev, dev: c.dev, mode, color: c.color || 'primary', writes: c.writes, span: 3 });
+      }
+    }
+
+    for (const w of visWidgets) {
+      if (!w) continue;
+      if (w.type === 'lamp' && w.dev) {
+        mainWidgets.push({ type: 'lamp', label: w.label || w.dev, dev: w.dev, color: w.color || '#22c55e', span: 3 });
+      } else if (w.type === 'gauge' && w.valueDev) {
+        mainWidgets.push({ type: 'gauge', label: w.label || w.valueDev, dev: w.valueDev, min: Number(w.min ?? 0), max: Number(w.max ?? 100), span: 4 });
+      } else if (w.type === 'numeric' && w.dev) {
+        mainWidgets.push({ type: 'numeric', label: w.label || w.dev, dev: w.dev, writable: Boolean(w.writable), span: 3 });
+      }
+    }
+
+    if (mainWidgets.length === 0) {
+      const opInputs = disc.inputs.filter(d => classifyInputDeviceRole(d) === 'operator').slice(0, 8);
+      for (const d of opInputs) {
+        mainWidgets.push({ type: 'button', label: getSimDeviceComment(d) || d, dev: d, mode: 'toggle', color: 'primary', span: 3 });
+      }
+      for (const y of disc.outputs.slice(0, 8)) {
+        mainWidgets.push({ type: 'lamp', label: getSimDeviceComment(y) || y, dev: y, color: '#22c55e', span: 3 });
+      }
+    }
+    if (alarmItems.length > 0) {
+      mainWidgets.unshift({ type: 'alarm_banner', label: '설비 알람 모니터', items: alarmItems, span: 12 });
+    }
+    const flowRacks = Array.isArray(snap?.flow?.racks) ? snap.flow.racks.filter(r => r && r.id) : [];
+    for (const rk of flowRacks) {
+      mainWidgets.push({
+        type: 'rack_grid',
+        label: rk.name || rk.id || '에이징 창고 랙',
+        rows: Math.max(1, Number(rk.rows || 4)),
+        cols: Math.max(1, Number(rk.cols || 6)),
+        idBaseDev: rk.idBaseDev || '',
+        lockBaseDev: rk.lockBaseDev || '',
+        tempBaseDev: rk.tempBaseDev || '',
+        tempThreshold: Number(rk.tempThreshold ?? 380),
+        selectTargetDev: rk.selectTargetDev || '',
+        span: 12
+      });
+    }
+    if (mainWidgets.length === 0) {
+      mainWidgets.push({ type: 'section', label: '감지된 디바이스가 없습니다. 래더를 작성하거나 "🤖 AI로 HMI 생성"을 눌러 주세요.', span: 12 });
+    }
+
+    const ioWidgets = [];
+    if (disc.words.length > 0) {
+      ioWidgets.push({ type: 'section', label: '데이터 레지스터 모니터 · 설정 (클릭해 값 입력)', span: 12 });
+      for (const w of disc.words.slice(0, 16)) {
+        ioWidgets.push({ type: 'numeric', label: getSimDeviceComment(w) || w, dev: w, writable: true, span: 3 });
+      }
+    }
+    if (disc.outputs.length > 0) {
+      ioWidgets.push({ type: 'section', label: '출력 상태 (Y)', span: 12 });
+      for (const y of disc.outputs.slice(0, 16)) {
+        ioWidgets.push({ type: 'lamp', label: getSimDeviceComment(y) || y, dev: y, color: '#38bdf8', span: 3 });
+      }
+    }
+
+    const pages = [{ id: 'main', name: '1. 메인 운전', cols: 12, widgets: mainWidgets }];
+    if (ioWidgets.length > 0) {
+      pages.push({ id: 'io', name: '2. 레지스터 · 출력', cols: 12, widgets: ioWidgets });
+    }
+    return { version: 1, title: '자동 생성 HMI 패널', theme: 'got_dark', pages, _isAutoFallback: true };
+  }
+
+  function renderHmiScreen(forceRebuild = false) {
+    const wrap = document.getElementById('sim-plant-hmi-wrap');
+    if (!wrap) return;
+    const cfg = (simUiState.hmiConfig && Array.isArray(simUiState.hmiConfig.pages) && simUiState.hmiConfig.pages.length > 0)
+      ? simUiState.hmiConfig
+      : buildAutoFallbackHmiConfig();
+    const pages = cfg.pages || [];
+    if (!pages.some(p => p && p.id === simUiState.hmiActivePageId)) {
+      simUiState.hmiActivePageId = pages[0]?.id || 'main';
+    }
+    const activePage = pages.find(p => p && p.id === simUiState.hmiActivePageId) || pages[0];
+    const renderKey = JSON.stringify({
+      title: cfg.title,
+      fallback: Boolean(cfg._isAutoFallback),
+      pageId: activePage?.id,
+      pageCount: pages.length,
+      wCount: activePage?.widgets?.length || 0,
+      linkMode: simUiState.linkMode
+    });
+    if (!forceRebuild && simUiState.hmiRenderKey === renderKey && wrap.firstElementChild) {
+      updateHmiLiveValues();
+      return;
+    }
+    simUiState.hmiRenderKey = renderKey;
+    wrap.innerHTML = '';
+
+    const panel = document.createElement('div');
+    panel.className = 'hmi-panel';
+
+    const header = document.createElement('div');
+    header.className = 'hmi-header';
+    const leftHdr = document.createElement('div');
+    leftHdr.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'hmi-title';
+    titleEl.textContent = `🖥️ ${cfg.title || '범용 HMI 패널'}${cfg._isAutoFallback ? ' (자동 기본 구성)' : ''}`;
+    leftHdr.appendChild(titleEl);
+
+    const srcBadge = document.createElement('span');
+    srcBadge.id = 'hmi-link-badge';
+    srcBadge.className = 'sim-link-status-pill';
+    srcBadge.textContent = '내장 PLC';
+    leftHdr.appendChild(srcBadge);
+
+    const tabs = document.createElement('div');
+    tabs.className = 'hmi-page-tabs';
+    for (const pg of pages) {
+      if (!pg) continue;
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      tb.className = pg.id === activePage?.id ? 'btn btn-primary' : 'btn btn-outline';
+      tb.style.cssText = 'padding:3px 9px; font-size:11px;';
+      tb.textContent = pg.name || pg.id;
+      tb.addEventListener('click', () => {
+        simUiState.hmiActivePageId = pg.id;
+        renderHmiScreen(true);
+      });
+      tabs.appendChild(tb);
+    }
+    const aiBtn = document.createElement('button');
+    aiBtn.type = 'button';
+    aiBtn.id = 'btn-hmi-ai-gen';
+    aiBtn.className = 'btn btn-success';
+    aiBtn.style.cssText = 'padding:3px 9px; font-size:11px;';
+    aiBtn.textContent = '🤖 AI로 HMI 생성';
+    aiBtn.addEventListener('click', () => {
+      const hObj = host();
+      if (typeof hObj.toggleAiChatPanel === 'function') hObj.toggleAiChatPanel(true);
+      if (typeof hObj.sendAiChatMessage === 'function') {
+        hObj.sendAiChatMessage('현재 프로젝트의 전체 POU 래더·코멘트·sim/modbus_map.json을 분석해서 GT Designer/GP-Pro 스타일의 다중 페이지 범용 HMI 화면(sim/hmi.json — 메인 운전·수동 조작·알람/카운터 페이지, button/lamp/numeric/gauge/alarm_banner 위젯)을 생성해줘.');
+      }
+    });
+    tabs.appendChild(aiBtn);
+
+    header.appendChild(leftHdr);
+    header.appendChild(tabs);
+    panel.appendChild(header);
+
+    const grid = document.createElement('div');
+    grid.className = 'hmi-grid';
+    const widgets = Array.isArray(activePage?.widgets) ? activePage.widgets : [];
+
+    for (const w of widgets) {
+      if (!w || !w.type) continue;
+      const wType = String(w.type).toLowerCase();
+      const span = Math.max(1, Math.min(12, Number(w.span ?? (wType === 'alarm_banner' || wType === 'section' ? 12 : 3))));
+      const dev = String(w.dev || '').trim().toUpperCase();
+      const box = document.createElement('div');
+      box.className = 'hmi-widget';
+      box.style.gridColumn = w.col ? `${Math.max(1, Math.min(12, Number(w.col)))} / span ${span}` : `span ${span}`;
+      box._hmiWidget = w;
+
+      if (wType === 'section') {
+        box.className = 'hmi-section';
+        box.textContent = w.label || '';
+      } else if (wType === 'alarm_banner') {
+        box.className = 'hmi-widget hmi-alarm';
+        box.textContent = '🟢 정상 운전 (알람 없음)';
+      } else if (wType === 'button') {
+        const mode = String(w.mode || 'momentary').toLowerCase();
+        const tone = String(w.color || 'primary').toLowerCase();
+        box.className = `hmi-widget hmi-btn tone-${tone}`;
+        box.innerHTML = `<span>${esc(w.label || dev || 'BTN')}</span><span style="font-size:10px; color:#94a3b8; font-family:Consolas,monospace;">${esc(mode === 'page' ? `→ ${w.targetPage || ''}` : `${dev} (${mode})`)}</span>`;
+        const applyExtraWrites = () => {
+          if (Array.isArray(w.writes) && simEngine) {
+            for (const wr of w.writes) {
+              if (!wr || !wr.dev) continue;
+              const wd = String(wr.dev).trim().toUpperCase();
+              const wv = Number(wr.val ?? 0);
+              if (/^(?:SD|SW|ZR|FD|[DWRZ]|TN|CN)/i.test(wd)) simEngine.setWord(wd, wv);
+              else simEngine.setBit(wd, wv !== 0);
+            }
+          }
+        };
+        if (mode === 'page') {
+          box.addEventListener('click', () => {
+            if (w.targetPage) {
+              simUiState.hmiActivePageId = String(w.targetPage);
+              renderHmiScreen(true);
+            }
+          });
+        } else if (mode === 'momentary' && dev) {
+          const press = () => {
+            if (!simEngine) return;
+            applyExtraWrites();
+            simEngine.setBit(dev, true);
+            updateHmiLiveValues();
+            global.GxModbusBridge?.flush?.();
+          };
+          const release = () => {
+            if (!simEngine) return;
+            simEngine.setBit(dev, false);
+            updateHmiLiveValues();
+            global.GxModbusBridge?.flush?.();
+          };
+          box.addEventListener('mousedown', press);
+          box.addEventListener('mouseup', release);
+          box.addEventListener('mouseleave', release);
+          box.addEventListener('touchstart', (e) => { e.preventDefault(); press(); }, { passive: false });
+          box.addEventListener('touchend', release);
+        } else if (dev) {
+          box.addEventListener('click', () => {
+            if (!simEngine) return;
+            applyExtraWrites();
+            if (mode === 'set') simEngine.setBit(dev, true);
+            else if (mode === 'rst') simEngine.setBit(dev, false);
+            else simEngine.setBit(dev, !simEngine.getBit(dev));
+            updateHmiLiveValues();
+            global.GxModbusBridge?.flush?.();
+          });
+        }
+      } else if (wType === 'lamp') {
+        box.className = 'hmi-widget hmi-lamp';
+        box.style.setProperty('--lamp-color', w.color || '#22c55e');
+        box.innerHTML = `<span class="hmi-lamp-dot"></span><div style="display:flex; flex-direction:column; gap:1px;"><span style="font-size:12px; font-weight:700; color:#e2e8f0;">${esc(w.label || dev)}</span><span style="font-size:10px; color:#64748b; font-family:Consolas,monospace;">${esc(dev)}</span></div>`;
+      } else if (wType === 'numeric') {
+        const writable = Boolean(w.writable);
+        box.className = `hmi-widget hmi-num${writable ? ' writable' : ''}`;
+        box.innerHTML = `
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:#94a3b8;">
+            <span>${esc(w.label || dev)}</span>
+            <span style="font-family:Consolas,monospace;">${esc(dev)}${writable ? ' ✏️' : ''}</span>
+          </div>
+          <div class="hmi-num-val">0${w.unit ? ` ${esc(w.unit)}` : ''}</div>
+        `;
+        if (writable && dev) {
+          box.addEventListener('click', () => {
+            if (box.querySelector('input')) return;
+            const valEl = box.querySelector('.hmi-num-val');
+            const scale = Number(w.scale ?? 1) || 1;
+            const curRaw = simEngine ? Number(simEngine.getWord(dev) || 0) : 0;
+            const inp = document.createElement('input');
+            inp.type = 'number';
+            inp.className = 'form-control';
+            inp.style.cssText = 'padding:2px 6px; font-size:13px; font-family:Consolas,monospace;';
+            inp.value = String(scale === 1 ? curRaw : +(curRaw * scale).toFixed(2));
+            if (valEl) valEl.style.display = 'none';
+            box.appendChild(inp);
+            inp.focus();
+            inp.select();
+            let done = false;
+            const commit = (apply) => {
+              if (done) return;
+              done = true;
+              if (apply && simEngine) {
+                const parsed = Number(inp.value);
+                if (Number.isFinite(parsed)) {
+                  simEngine.setWord(dev, Math.round(parsed / scale));
+                  global.GxModbusBridge?.flush?.();
+                }
+              }
+              if (inp.isConnected) inp.remove();
+              if (valEl) valEl.style.display = '';
+              updateHmiLiveValues();
+            };
+            inp.addEventListener('click', (e) => e.stopPropagation());
+            inp.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+              else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+            });
+            inp.addEventListener('blur', () => commit(true));
+          });
+        }
+      } else if (wType === 'gauge' || wType === 'bar') {
+        box.className = 'hmi-widget hmi-gauge';
+        box.innerHTML = `
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:#94a3b8;">
+            <span>${esc(w.label || dev)}</span>
+            <span class="hmi-num-val" style="font-size:12px;">0${w.unit ? ` ${esc(w.unit)}` : ''}</span>
+          </div>
+          <div class="hmi-gauge-bar"><div class="hmi-gauge-fill"></div></div>
+        `;
+      } else if (wType === 'multi_state') {
+        box.innerHTML = `
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:#94a3b8;">
+            <span>${esc(w.label || dev)}</span>
+            <span style="font-family:Consolas,monospace;">${esc(dev)}</span>
+          </div>
+          <div class="hmi-multistate-badge" data-hmi-ms-badge>-</div>
+        `;
+      } else if (wType === 'rack_grid') {
+        const rows = Math.max(1, Math.min(12, Number(w.rows ?? 4)));
+        const cols = Math.max(1, Math.min(16, Number(w.cols ?? 6)));
+        const total = rows * cols;
+        const selTarget = String(w.selectTargetDev || '').trim().toUpperCase();
+        box.innerHTML = `
+          <div class="hmi-rack-hdr">
+            <span style="font-weight:700;">${esc(w.label || '창고 랙 상태')} (${rows}×${cols})</span>
+            <span class="hmi-rack-summary" data-hmi-rack-summary style="font-family:Consolas,monospace; color:#7dd3fc;">적재 0/${total}</span>
+          </div>
+          <div class="hmi-rack-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));"></div>
+        `;
+        const rg = box.querySelector('.hmi-rack-grid');
+        for (let si = 0; si < total; si++) {
+          const cell = document.createElement('div');
+          cell.className = `hmi-rack-cell${selTarget ? ' clickable' : ''}`;
+          cell.dataset.slotIndex = String(si);
+          cell.innerHTML = `<div>#${si + 1}</div><div class="hmi-rack-cell-st">빈칸</div>`;
+          if (selTarget) {
+            cell.title = `클릭 시 ${selTarget}에 칸 번호 ${si + 1} 입력`;
+            cell.addEventListener('click', () => {
+              if (!simEngine) return;
+              simEngine.setWord(selTarget, si + 1);
+              updateHmiLiveValues();
+              global.GxModbusBridge?.flush?.();
+            });
+          }
+          rg.appendChild(cell);
+        }
+      } else if (wType === 'text') {
+        box.innerHTML = `<div style="font-size:12px; color:#cbd5e1;">${esc(w.label || w.text || '')}</div>`;
+      }
+      grid.appendChild(box);
+    }
+
+    panel.appendChild(grid);
+    wrap.appendChild(panel);
+    updateHmiLiveValues();
+  }
+
+  function resolveHmiOffsetDev(baseDev, offset) {
+    const raw = String(baseDev || '').trim().toUpperCase();
+    const m = raw.match(/^(SM|SD|SB|SW|ZR|TN|CN|TS|TC|CS|CC|[XYMLBRDWFTCS])([0-9A-F]+)$/);
+    if (!m) return '';
+    const p = m[1];
+    const isHex = p === 'X' || p === 'Y' || p === 'B' || p === 'W' || p === 'SB' || p === 'SW';
+    const baseNum = parseInt(m[2], isHex ? 16 : 10);
+    if (!Number.isFinite(baseNum)) return '';
+    const idx = baseNum + Math.max(0, Number(offset) || 0);
+    return p + (isHex ? idx.toString(16).toUpperCase() : String(idx));
+  }
+
+  function formatHmiSlotText(idVal, tempVal, isLocked, isFever) {
+    if (isLocked) return '🔒 LOCK';
+    if (isFever) return `🔥 ${tempVal}`;
+    if (idVal > 0) return `#${idVal}`;
+    return '빈칸';
+  }
+
+  function updateHmiLiveValues() {
+    const wrap = document.getElementById('sim-plant-hmi-wrap');
+    if (!wrap || wrap.style.display === 'none' || !simEngine) return;
+    const badge = document.getElementById('hmi-link-badge');
+    if (badge) {
+      const fioOn = Boolean(simEngine.externalLinkStatus?.factoryio);
+      const gxOn = Boolean(simEngine.externalLinkStatus?.gx);
+      badge.textContent = (fioOn && gxOn) ? '🔄 GX + Factory I/O' : (fioOn ? '🌐 Factory I/O Modbus' : (gxOn ? '🔌 GX/실기 PLC' : '🏭 내장 PLC'));
+      badge.style.color = (fioOn || gxOn) ? '#34d399' : '#94a3b8';
+    }
+    const boxes = wrap.querySelectorAll('.hmi-widget');
+    for (const box of boxes) {
+      const w = box._hmiWidget;
+      if (!w) continue;
+      const wType = String(w.type || '').toLowerCase();
+      const dev = String(w.dev || '').trim().toUpperCase();
+      if (wType === 'button' || wType === 'lamp') {
+        if (dev) {
+          const isOn = Boolean(simEngine.getBit(dev));
+          box.classList.toggle('on', isOn);
+        }
+      } else if (wType === 'numeric') {
+        if (dev) {
+          const valEl = box.querySelector('.hmi-num-val');
+          if (valEl && !box.querySelector('input')) {
+            const scale = Number(w.scale ?? 1) || 1;
+            const raw = Number(simEngine.getWord(dev) || 0);
+            const scaled = scale === 1 ? String(raw) : (raw * scale).toFixed(1);
+            valEl.textContent = `${scaled}${w.unit ? ` ${w.unit}` : ''}`;
+          }
+        }
+      } else if (wType === 'gauge' || wType === 'bar') {
+        if (dev) {
+          const scale = Number(w.scale ?? 1) || 1;
+          const min = Number(w.min ?? 0);
+          const max = Math.max(min + 1, Number(w.max ?? 100));
+          const val = Number(simEngine.getWord(dev) || 0) * scale;
+          const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+          const valEl = box.querySelector('.hmi-num-val');
+          const fillEl = box.querySelector('.hmi-gauge-fill');
+          if (valEl) valEl.textContent = `${scale === 1 ? Math.round(val) : val.toFixed(1)}${w.unit ? ` ${w.unit}` : ''}`;
+          if (fillEl) fillEl.style.width = `${pct.toFixed(1)}%`;
+        }
+      } else if (wType === 'multi_state') {
+        if (dev) {
+          const msBadge = box.querySelector('[data-hmi-ms-badge]');
+          if (msBadge) {
+            const raw = Number(simEngine.getWord(dev) || 0);
+            let spec = null;
+            if (Array.isArray(w.states)) {
+              spec = w.states.find(s => s && Number(s.value) === raw) || null;
+            } else if (w.states && typeof w.states === 'object') {
+              spec = w.states[String(raw)] ?? null;
+            }
+            const label = (spec && typeof spec === 'object') ? (spec.label ?? String(raw)) : (spec != null ? String(spec) : String(raw));
+            const col = (spec && typeof spec === 'object' && spec.color) ? String(spec.color) : '#64748b';
+            msBadge.textContent = label;
+            msBadge.style.borderColor = col;
+            msBadge.style.color = (spec && typeof spec === 'object' && spec.color) ? col : '#e2e8f0';
+          }
+        }
+      } else if (wType === 'rack_grid') {
+        const rows = Math.max(1, Math.min(12, Number(w.rows ?? 4)));
+        const cols = Math.max(1, Math.min(16, Number(w.cols ?? 6)));
+        const total = rows * cols;
+        const tempTh = Number(w.tempThreshold ?? 380);
+        let occCount = 0;
+        let lockCount = 0;
+        let feverCount = 0;
+        const cells = box.querySelectorAll('.hmi-rack-cell');
+        cells.forEach((cell, si) => {
+          const idDev = w.idBaseDev ? resolveHmiOffsetDev(w.idBaseDev, si) : '';
+          const lockDev = w.lockBaseDev ? resolveHmiOffsetDev(w.lockBaseDev, si) : '';
+          const tempDev = w.tempBaseDev ? resolveHmiOffsetDev(w.tempBaseDev, si) : '';
+          const idVal = idDev ? Number(simEngine.getWord(idDev) || 0) : 0;
+          const lockVal = lockDev ? Number(simEngine.getWord(lockDev) || 0) : 0;
+          const tempVal = tempDev ? Number(simEngine.getWord(tempDev) || 0) : 0;
+          const isLocked = lockVal !== 0;
+          const isFever = !isLocked && tempVal > tempTh;
+          const isOcc = idVal > 0;
+          if (isOcc) occCount++;
+          if (isLocked) lockCount++;
+          if (isFever) feverCount++;
+          cell.classList.toggle('locked', isLocked);
+          cell.classList.toggle('fever', isFever);
+          cell.classList.toggle('occ', !isLocked && !isFever && isOcc);
+          const stEl = cell.querySelector('.hmi-rack-cell-st');
+          if (stEl) stEl.textContent = formatHmiSlotText(idVal, tempVal, isLocked, isFever);
+        });
+        const sumEl = box.querySelector('[data-hmi-rack-summary]');
+        if (sumEl) {
+          sumEl.textContent = `적재 ${occCount}/${total} · 🔒LOCK ${lockCount} · 🔥발열 ${feverCount}`;
+        }
+      } else if (wType === 'alarm_banner') {
+        const items = Array.isArray(w.items) ? w.items : [];
+        const active = [];
+        for (const it of items) {
+          if (!it || !it.dev) continue;
+          const b = Boolean(simEngine.getBit(String(it.dev).trim().toUpperCase()));
+          const tripped = it.activeLow ? !b : b;
+          if (tripped) active.push(`${it.text || it.dev}(${it.dev})`);
+        }
+        box.classList.toggle('active', active.length > 0);
+        box.textContent = active.length > 0
+          ? `🚨 알람 발생 (${active.length}건): ${active.join(' · ')}`
+          : '🟢 정상 운전 (활성 알람 없음)';
+      }
     }
   }
 
@@ -8717,6 +9327,17 @@
   global.updateLadderSimMiniBar = updateLadderSimMiniBar;
   global.updatePlantStaleIndicators = updatePlantStaleIndicators;
   global.evaluatePlantStaleStatus = evaluatePlantStaleStatus;
+  global.GxHmiPanel = {
+    getConfig: () => (simUiState.hmiConfig ? JSON.parse(JSON.stringify(simUiState.hmiConfig)) : null),
+    setConfig: (cfg) => {
+      simUiState.hmiConfig = (cfg && typeof cfg === 'object') ? cfg : null;
+      simUiState.hmiActivePageId = '';
+      simUiState.hmiRenderKey = '';
+      if (simUiState.plantViewMode === 'hmi') renderHmiScreen(true);
+    },
+    render: (forceRebuild = true) => renderHmiScreen(forceRebuild),
+    updateLive: () => updateHmiLiveValues()
+  };
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
